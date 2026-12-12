@@ -303,7 +303,9 @@ func (a *App) getProcessDir(pid int) string {
 
 func (a *App) detectProject(dir string) (string, string) {
 	if data, err := os.ReadFile(filepath.Join(dir, "package.json")); err == nil {
-		var pkg struct{ Name string `json:"name"` }
+		var pkg struct {
+			Name string `json:"name"`
+		}
 		if json.Unmarshal(data, &pkg) == nil && pkg.Name != "" {
 			return pkg.Name, "node"
 		}
