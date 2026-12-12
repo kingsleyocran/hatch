@@ -11,6 +11,7 @@ import (
 	hdns "github.com/kingsleyocran/hatch/internal/dns"
 	"github.com/kingsleyocran/hatch/internal/project"
 	"github.com/kingsleyocran/hatch/internal/proxy"
+	"github.com/kingsleyocran/hatch/internal/scanner"
 	htls "github.com/kingsleyocran/hatch/internal/tls"
 	"github.com/kingsleyocran/hatch/internal/watcher"
 )
@@ -21,10 +22,11 @@ type Daemon struct {
 	sockPath string
 	certsDir string
 
-	resolver *hdns.Resolver
-	proxy    *proxy.Manager
-	watcher  *watcher.Watcher
-	server   *Server
+	resolver    *hdns.Resolver
+	proxy       *proxy.Manager
+	watcher     *watcher.Watcher
+	dirResolver func() map[int]string
+	server      *Server
 
 	mu        sync.Mutex
 	running   bool
@@ -41,9 +43,29 @@ func NewDaemon(cfg *config.Config, store *project.Store, sockPath string) *Daemo
 		proxy:    proxy.New(),
 	}
 
+	// dirResolver maps each listening port to the working directory of the
+	// process holding it. Ports whose cwd cannot be determined are omitted,
+	// so the watcher falls back to listening-only liveness for them.
+	d.dirResolver = func() map[int]string {
+		m := map[int]string{}
+		svcs, err := scanner.ScanPorts()
+		if err != nil {
+			return m
+		}
+		for _, s := range svcs {
+			if s.Dir == "" {
+				continue
+			}
+			if _, ok := m[s.Port]; !ok {
+				m[s.Port] = s.Dir
+			}
+		}
+		return m
+	}
+
 	d.watcher = watcher.New(2*time.Second, func(port int, alive bool) {
 		d.proxy.SetPortStatus(port, alive)
-	})
+	}, d.dirResolver)
 
 	return d
 }
@@ -86,7 +108,7 @@ func (d *Daemon) Start() error {
 	for _, p := range d.store.List() {
 		d.resolver.AddDomain(p.Domain)
 		d.proxy.AddRouteHTTPS(p.Domain, p.Port, p.HTTPS)
-		d.watcher.Watch(p.Port)
+		d.watcher.Watch(p.Port, p.Dir)
 	}
 
 	d.watcher.Start()
@@ -149,7 +171,7 @@ func (d *Daemon) handleRequest(req Request) Response {
 		}
 		d.resolver.AddDomain(req.Domain)
 		d.proxy.AddRouteHTTPS(req.Domain, req.Port, req.HTTPS)
-		d.watcher.Watch(req.Port)
+		d.watcher.Watch(req.Port, req.Dir)
 
 		if req.HTTPS && htls.CAExists(config.Dir()) {
 			ca, caKey, err := htls.LoadCA(config.Dir())
