@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kingsleyocran/hatch/internal/config"
+	"github.com/kingsleyocran/hatch/internal/scanner"
 )
 
 type App struct {
@@ -172,15 +173,42 @@ func (a *App) ScanPorts() []PortInfo {
 	return a.scanPortsUnix()
 }
 
+// filterUnmappedPorts drops a scanned port only when it satisfies an active
+// mapping — i.e. a mapped project shares the port and the scanned process
+// directory matches that project's folder. A mapped port held by a
+// different folder is kept (it is a new app the user can map). When the
+// scanned dir is unknown (""), fall back to matching on port number alone.
+func filterUnmappedPorts(scanned []PortInfo, mapped []DomainInfo) []PortInfo {
+	byPort := make(map[int][]DomainInfo)
+	for _, m := range mapped {
+		byPort[m.Port] = append(byPort[m.Port], m)
+	}
+
+	var out []PortInfo
+	for _, p := range scanned {
+		ms, isMapped := byPort[p.Port]
+		if !isMapped {
+			out = append(out, p)
+			continue
+		}
+		active := false
+		for _, m := range ms {
+			if p.Dir == "" || scanner.DirMatches(p.Dir, m.Dir) {
+				active = true
+				break
+			}
+		}
+		if !active {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func (a *App) scanPortsWindows() []PortInfo {
 	out, err := exec.Command("netstat", "-ano", "-p", "TCP").Output()
 	if err != nil {
 		return []PortInfo{}
-	}
-
-	mapped := make(map[int]bool)
-	for _, d := range a.GetDomains() {
-		mapped[d.Port] = true
 	}
 
 	var ports []PortInfo
@@ -196,25 +224,20 @@ func (a *App) scanPortsWindows() []PortInfo {
 		addr := fields[1]
 		if idx := strings.LastIndex(addr, ":"); idx >= 0 {
 			port, _ := strconv.Atoi(addr[idx+1:])
-			if port > 0 && !mapped[port] && !seen[port] && port != 80 && port != 443 && port != 15353 && port != 19876 {
+			if port > 0 && !seen[port] && port != 80 && port != 443 && port != 15353 && port != 19876 {
 				seen[port] = true
 				ports = append(ports, PortInfo{Port: port, Name: fmt.Sprintf("pid:%s", fields[len(fields)-1]), Process: ""})
 			}
 		}
 	}
 	sort.Slice(ports, func(i, j int) bool { return ports[i].Port < ports[j].Port })
-	return ports
+	return filterUnmappedPorts(ports, a.GetDomains())
 }
 
 func (a *App) scanPortsUnix() []PortInfo {
 	out, err := exec.Command("lsof", "-iTCP", "-sTCP:LISTEN", "-n", "-P", "-F", "pcn").Output()
 	if err != nil {
 		return []PortInfo{}
-	}
-
-	mapped := make(map[int]bool)
-	for _, d := range a.GetDomains() {
-		mapped[d.Port] = true
 	}
 
 	type rawPort struct {
@@ -242,7 +265,7 @@ func (a *App) scanPortsUnix() []PortInfo {
 			idx := strings.LastIndex(line, ":")
 			if idx >= 0 {
 				port, _ := strconv.Atoi(line[idx+1:])
-				if port > 0 && !mapped[port] && !seen[port] && port != 80 && port != 443 && port != 15353 {
+				if port > 0 && !seen[port] && port != 80 && port != 443 && port != 15353 {
 					seen[port] = true
 					raw = append(raw, rawPort{port: port, pid: pid, process: cmd})
 				}
@@ -262,7 +285,7 @@ func (a *App) scanPortsUnix() []PortInfo {
 	}
 
 	sort.Slice(ports, func(i, j int) bool { return ports[i].Port < ports[j].Port })
-	return ports
+	return filterUnmappedPorts(ports, a.GetDomains())
 }
 
 func (a *App) getProcessDir(pid int) string {
