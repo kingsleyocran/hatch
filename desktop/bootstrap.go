@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/kingsleyocran/hatch/internal/config"
 )
@@ -191,4 +192,38 @@ func (a *App) CheckEnvironment() EnvStatus {
 		SetupDone:     setup,
 		DaemonRunning: a.IsDaemonRunning(),
 	}
+}
+
+// setupCommand builds the per-OS privileged invocation of `hatch setup`,
+// triggering a single admin prompt. HATCH_DIR is passed so setup can chown the
+// config back to the user.
+func setupCommand(goos, binary, hatchDir string) (string, []string) {
+	switch goos {
+	case "darwin":
+		script := fmt.Sprintf(
+			`do shell script "HATCH_DIR=%s %s setup" with prompt "Hatch needs to configure local DNS, install its background service, and set up a trusted certificate authority for HTTPS." with administrator privileges`,
+			hatchDir, binary,
+		)
+		return "osascript", []string{"-e", script}
+	case "linux":
+		return "pkexec", []string{"env", "HATCH_DIR=" + hatchDir, binary, "setup"}
+	default: // windows
+		return "powershell", []string{"-Command",
+			fmt.Sprintf(`Start-Process '%s' -ArgumentList 'setup' -Verb RunAs -Wait`, binary)}
+	}
+}
+
+// RunSetup runs `hatch setup` behind one admin prompt. A cancelled or failed
+// prompt is returned as an error so the frontend can offer a retry.
+func (a *App) RunSetup() error {
+	name, args := setupCommand(runtime.GOOS, cliPath(), config.Dir())
+	out, err := exec.Command(name, args...).CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = err.Error()
+		}
+		return fmt.Errorf("setup failed: %s", msg)
+	}
+	return nil
 }

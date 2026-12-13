@@ -5,8 +5,58 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestSetupCommand(t *testing.T) {
+	const bin = "/home/u/.hatch/bin/hatch"
+	const dir = "/home/u/.hatch"
+
+	t.Run("darwin", func(t *testing.T) {
+		name, args := setupCommand("darwin", bin, dir)
+		if name != "osascript" {
+			t.Fatalf("name = %q, want osascript", name)
+		}
+		joined := strings.Join(args, " ")
+		for _, want := range []string{
+			"with administrator privileges",
+			"Hatch needs to configure local DNS",
+			"HATCH_DIR=" + dir,
+			bin + " setup",
+		} {
+			if !strings.Contains(joined, want) {
+				t.Errorf("darwin args missing %q; got %q", want, joined)
+			}
+		}
+	})
+
+	t.Run("linux", func(t *testing.T) {
+		name, args := setupCommand("linux", bin, dir)
+		if name != "pkexec" {
+			t.Fatalf("name = %q, want pkexec", name)
+		}
+		joined := strings.Join(args, " ")
+		for _, want := range []string{"env", "HATCH_DIR=" + dir, bin, "setup"} {
+			if !strings.Contains(joined, want) {
+				t.Errorf("linux args missing %q; got %q", want, joined)
+			}
+		}
+	})
+
+	t.Run("windows", func(t *testing.T) {
+		name, args := setupCommand("windows", bin, dir)
+		if name != "powershell" {
+			t.Fatalf("name = %q, want powershell", name)
+		}
+		joined := strings.Join(args, " ")
+		for _, want := range []string{"Start-Process", "RunAs", "-Wait", "setup"} {
+			if !strings.Contains(joined, want) {
+				t.Errorf("windows args missing %q; got %q", want, joined)
+			}
+		}
+	})
+}
 
 func TestPlatformAssetName(t *testing.T) {
 	cases := []struct {
