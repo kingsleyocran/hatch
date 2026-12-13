@@ -86,6 +86,10 @@ func (w *Windows) InstallCA(certPath string) error {
 	return nil
 }
 
+func (w *Windows) IsCATrusted(certPath string) bool { return true }
+
+func (w *Windows) CATrustFallbackCommand(certPath string) string { return "" }
+
 func hostsFilePath() string {
 	return filepath.Join(os.Getenv("SYSTEMROOT"), "System32", "drivers", "etc", "hosts")
 }

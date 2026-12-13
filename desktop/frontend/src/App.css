@@ -152,6 +152,21 @@ body {
   transition: all 0.15s;
 }
 .icon-btn:hover { color: #B3D7FC; background: #1a2744; }
+.icon-btn.active { color: #B3D7FC; background: #1a2744; }
+
+.port-search { padding: 8px 16px 0; }
+.port-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #e5e5e5;
+  background: #0A1628;
+  border: 1px solid #2a3a5c;
+  border-radius: 6px;
+}
+.port-search-input::placeholder { color: #6b7280; }
+.port-search-input:focus { border-color: #B3D7FC; outline: none; }
 
 /* Card List */
 .card-list { padding: 8px 16px; }
@@ -388,7 +403,79 @@ body {
   border: none !important;
   border-radius: 0 !important;
   background: transparent !important;
+  text-transform: lowercase;
 }
+.firstrun {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  height: 100%;
+  padding: 40px 32px;
+  gap: 14px;
+}
+.firstrun-title { margin: 4px 0 0; font-size: 18px; color: #e5e5e5; }
+.firstrun-sub { margin: 0; font-size: 13px; line-height: 1.5; color: #9ca3af; max-width: 340px; }
+.firstrun-error {
+  margin: 0;
+  font-size: 12px;
+  color: #f85149;
+  max-width: 340px;
+  white-space: pre-wrap;
+}
+.firstrun-btn { margin-top: 8px; min-width: 160px; }
+.firstrun-cmd {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  box-sizing: border-box;
+  margin: 2px 0 0;
+  padding: 10px 12px;
+  background: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #B3D7FC;
+  text-align: left;
+  word-break: break-all;
+  user-select: text;
+}
+.firstrun-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 4px;
+}
+.secondary-btn {
+  padding: 7px 16px;
+  background: #1a2744;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  color: #e5e5e5;
+  font-size: 13px;
+  cursor: pointer;
+}
+.secondary-btn:hover { background: #22304f; }
+.link-btn {
+  background: none;
+  border: none;
+  color: #9ca3af;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.link-btn:hover { color: #e5e5e5; }
+
+.domain-preview {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #B3D7FC;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 .tld-picker { position: relative; }
 .tld-btn {
   height: 100%;
@@ -453,6 +540,28 @@ body {
   border-radius: 3px;
   letter-spacing: 0.5px;
 }
+.mode-toggle {
+  display: inline-flex;
+  margin-left: auto;
+  border: 1px solid #2a3a5c;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.mode-btn {
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: #6b7280;
+  background: #0A1628;
+  border: none;
+  border-right: 1px solid #2a3a5c;
+  cursor: pointer;
+}
+.mode-btn:last-child { border-right: none; }
+.mode-btn:hover { color: #B3D7FC; }
+.mode-btn.active { background: #1a2744; color: #B3D7FC; }
 
 /* Card Column Layout */
 .card-col {

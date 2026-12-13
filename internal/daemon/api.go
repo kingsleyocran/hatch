@@ -6,6 +6,7 @@ type Request struct {
 	Port   int    `json:"port,omitempty"`
 	Dir    string `json:"dir,omitempty"`
 	HTTPS  bool   `json:"https,omitempty"`
+	State  string `json:"state,omitempty"`
 }
 
 type ProjectStatus struct {
@@ -14,6 +15,8 @@ type ProjectStatus struct {
 	Dir    string `json:"dir"`
 	Alive  bool   `json:"alive"`
 	HTTPS  bool   `json:"https"`
+	State  string `json:"state"`
+	Active bool   `json:"active"`
 }
 
 type DaemonStatus struct {
@@ -31,10 +34,11 @@ type Response struct {
 }
 
 const (
-	ActionAdd    = "add"
-	ActionRemove = "remove"
-	ActionList   = "list"
-	ActionStop   = "stop"
-	ActionPing   = "ping"
-	ActionStatus = "status"
+	ActionAdd      = "add"
+	ActionRemove   = "remove"
+	ActionList     = "list"
+	ActionStop     = "stop"
+	ActionPing     = "ping"
+	ActionStatus   = "status"
+	ActionSetState = "set-state"
 )

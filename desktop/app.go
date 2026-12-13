@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kingsleyocran/hatch/internal/config"
+	"github.com/kingsleyocran/hatch/internal/scanner"
 )
 
 type App struct {
@@ -27,6 +28,8 @@ type DomainInfo struct {
 	Dir    string `json:"dir"`
 	Alive  bool   `json:"alive"`
 	HTTPS  bool   `json:"https"`
+	State  string `json:"state"`
+	Active bool   `json:"active"`
 }
 
 type StatusInfo struct {
@@ -50,6 +53,7 @@ type request struct {
 	Port   int    `json:"port,omitempty"`
 	Dir    string `json:"dir,omitempty"`
 	HTTPS  bool   `json:"https,omitempty"`
+	State  string `json:"state,omitempty"`
 }
 
 type response struct {
@@ -106,6 +110,17 @@ func (a *App) GetStatus() *StatusInfo {
 func (a *App) AddDomain(domain string, port int, https bool) string {
 	dir, _ := os.Getwd()
 	resp, err := a.send(request{Action: "add", Domain: domain, Port: port, Dir: dir, HTTPS: https})
+	if err != nil {
+		return err.Error()
+	}
+	if !resp.OK {
+		return resp.Message
+	}
+	return ""
+}
+
+func (a *App) SetDomainState(domain, state string) string {
+	resp, err := a.send(request{Action: "set-state", Domain: domain, State: state})
 	if err != nil {
 		return err.Error()
 	}
@@ -172,15 +187,42 @@ func (a *App) ScanPorts() []PortInfo {
 	return a.scanPortsUnix()
 }
 
+// filterUnmappedPorts drops a scanned port only when it satisfies an active
+// mapping — i.e. a mapped project shares the port and the scanned process
+// directory matches that project's folder. A mapped port held by a
+// different folder is kept (it is a new app the user can map). When the
+// scanned dir is unknown (""), fall back to matching on port number alone.
+func filterUnmappedPorts(scanned []PortInfo, mapped []DomainInfo) []PortInfo {
+	byPort := make(map[int][]DomainInfo)
+	for _, m := range mapped {
+		byPort[m.Port] = append(byPort[m.Port], m)
+	}
+
+	var out []PortInfo
+	for _, p := range scanned {
+		ms, isMapped := byPort[p.Port]
+		if !isMapped {
+			out = append(out, p)
+			continue
+		}
+		active := false
+		for _, m := range ms {
+			if p.Dir == "" || scanner.DirMatches(p.Dir, m.Dir) {
+				active = true
+				break
+			}
+		}
+		if !active {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func (a *App) scanPortsWindows() []PortInfo {
 	out, err := exec.Command("netstat", "-ano", "-p", "TCP").Output()
 	if err != nil {
 		return []PortInfo{}
-	}
-
-	mapped := make(map[int]bool)
-	for _, d := range a.GetDomains() {
-		mapped[d.Port] = true
 	}
 
 	var ports []PortInfo
@@ -196,25 +238,20 @@ func (a *App) scanPortsWindows() []PortInfo {
 		addr := fields[1]
 		if idx := strings.LastIndex(addr, ":"); idx >= 0 {
 			port, _ := strconv.Atoi(addr[idx+1:])
-			if port > 0 && !mapped[port] && !seen[port] && port != 80 && port != 443 && port != 15353 && port != 19876 {
+			if port > 0 && !seen[port] && port != 80 && port != 443 && port != 15353 && port != 19876 {
 				seen[port] = true
 				ports = append(ports, PortInfo{Port: port, Name: fmt.Sprintf("pid:%s", fields[len(fields)-1]), Process: ""})
 			}
 		}
 	}
 	sort.Slice(ports, func(i, j int) bool { return ports[i].Port < ports[j].Port })
-	return ports
+	return filterUnmappedPorts(ports, a.GetDomains())
 }
 
 func (a *App) scanPortsUnix() []PortInfo {
 	out, err := exec.Command("lsof", "-iTCP", "-sTCP:LISTEN", "-n", "-P", "-F", "pcn").Output()
 	if err != nil {
 		return []PortInfo{}
-	}
-
-	mapped := make(map[int]bool)
-	for _, d := range a.GetDomains() {
-		mapped[d.Port] = true
 	}
 
 	type rawPort struct {
@@ -242,7 +279,7 @@ func (a *App) scanPortsUnix() []PortInfo {
 			idx := strings.LastIndex(line, ":")
 			if idx >= 0 {
 				port, _ := strconv.Atoi(line[idx+1:])
-				if port > 0 && !mapped[port] && !seen[port] && port != 80 && port != 443 && port != 15353 {
+				if port > 0 && !seen[port] && port != 80 && port != 443 && port != 15353 {
 					seen[port] = true
 					raw = append(raw, rawPort{port: port, pid: pid, process: cmd})
 				}
@@ -262,7 +299,7 @@ func (a *App) scanPortsUnix() []PortInfo {
 	}
 
 	sort.Slice(ports, func(i, j int) bool { return ports[i].Port < ports[j].Port })
-	return ports
+	return filterUnmappedPorts(ports, a.GetDomains())
 }
 
 func (a *App) getProcessDir(pid int) string {
@@ -280,7 +317,9 @@ func (a *App) getProcessDir(pid int) string {
 
 func (a *App) detectProject(dir string) (string, string) {
 	if data, err := os.ReadFile(filepath.Join(dir, "package.json")); err == nil {
-		var pkg struct{ Name string `json:"name"` }
+		var pkg struct {
+			Name string `json:"name"`
+		}
 		if json.Unmarshal(data, &pkg) == nil && pkg.Name != "" {
 			return pkg.Name, "node"
 		}

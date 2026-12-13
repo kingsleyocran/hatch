@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -8,7 +9,12 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
+
+// lsofTimeout bounds every lsof invocation so a stuck probe can never hang the
+// daemon's routing recompute.
+const lsofTimeout = 4 * time.Second
 
 type Service struct {
 	Port int
@@ -19,7 +25,9 @@ type Service struct {
 }
 
 func ScanPorts() ([]Service, error) {
-	out, err := exec.Command("lsof", "-iTCP", "-sTCP:LISTEN", "-n", "-P", "-F", "pcn").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), lsofTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "lsof", "-iTCP", "-sTCP:LISTEN", "-n", "-P", "-F", "pcn").Output()
 	if err != nil {
 		return nil, err
 	}
@@ -66,8 +74,52 @@ func ScanPorts() ([]Service, error) {
 	return unique, nil
 }
 
+// DirMatches reports whether a process working directory (actual) belongs to
+// a project rooted at expected: true when they are the same directory or when
+// actual is nested inside expected. Symlinks are resolved best-effort so that
+// e.g. /tmp and /private/tmp on macOS compare equal.
+func DirMatches(actual, expected string) bool {
+	if actual == "" || expected == "" {
+		return false
+	}
+
+	// resolve normalizes symlinks. For a path that does not exist (e.g. a
+	// nested dir under a live process cwd), it resolves the nearest existing
+	// ancestor and re-appends the remainder, so /var and /private/var style
+	// ancestor symlinks still compare equal.
+	resolve := func(p string) string {
+		p = filepath.Clean(p)
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		rest := ""
+		cur := p
+		for {
+			parent := filepath.Dir(cur)
+			if parent == cur {
+				return p
+			}
+			rest = filepath.Join(filepath.Base(cur), rest)
+			cur = parent
+			if r, err := filepath.EvalSymlinks(cur); err == nil {
+				return filepath.Join(r, rest)
+			}
+		}
+	}
+
+	a := resolve(actual)
+	e := resolve(expected)
+
+	if a == e {
+		return true
+	}
+	return strings.HasPrefix(a, e+string(filepath.Separator))
+}
+
 func findProcessDir(pid int) string {
-	out, err := exec.Command("lsof", "-p", strconv.Itoa(pid), "-Fn", "-d", "cwd").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), lsofTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "lsof", "-p", strconv.Itoa(pid), "-Fn", "-d", "cwd").Output()
 	if err != nil {
 		return ""
 	}

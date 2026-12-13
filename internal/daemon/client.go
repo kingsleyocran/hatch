@@ -84,6 +84,17 @@ func (c *Client) List() ([]ProjectStatus, error) {
 	return resp.Projects, nil
 }
 
+func (c *Client) SetState(domain, state string) error {
+	resp, err := c.send(Request{Action: ActionSetState, Domain: domain, State: state})
+	if err != nil {
+		return err
+	}
+	if !resp.OK {
+		return errors.New(resp.Message)
+	}
+	return nil
+}
+
 func (c *Client) Status() (*DaemonStatus, error) {
 	resp, err := c.send(Request{Action: ActionStatus})
 	if err != nil {

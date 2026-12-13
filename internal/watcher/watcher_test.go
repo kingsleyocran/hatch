@@ -16,7 +16,7 @@ func TestWatcherDetectsPortUp(t *testing.T) {
 		mu.Lock()
 		events[port] = alive
 		mu.Unlock()
-	})
+	}, nil)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -43,14 +43,12 @@ func TestWatcherDetectsPortUp(t *testing.T) {
 func TestWatcherDetectsPortDown(t *testing.T) {
 	var mu sync.Mutex
 	var lastAlive bool
-	var callCount int
 
 	w := New(100*time.Millisecond, func(port int, alive bool) {
 		mu.Lock()
 		lastAlive = alive
-		callCount++
 		mu.Unlock()
-	})
+	}, nil)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -75,7 +73,7 @@ func TestWatcherDetectsPortDown(t *testing.T) {
 }
 
 func TestWatcherIsAlive(t *testing.T) {
-	w := New(100*time.Millisecond, func(port int, alive bool) {})
+	w := New(100*time.Millisecond, func(port int, alive bool) {}, nil)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -96,7 +94,7 @@ func TestWatcherIsAlive(t *testing.T) {
 }
 
 func TestWatcherUnwatch(t *testing.T) {
-	w := New(100*time.Millisecond, func(port int, alive bool) {})
+	w := New(100*time.Millisecond, func(port int, alive bool) {}, nil)
 
 	w.Watch(3000)
 	w.Unwatch(3000)
@@ -115,7 +113,7 @@ func TestWatcherOnlyReportsChanges(t *testing.T) {
 		mu.Lock()
 		callCount++
 		mu.Unlock()
-	})
+	}, nil)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -154,4 +152,41 @@ func findFreeClosedPort(t *testing.T) int {
 		t.Fatalf("port %d still open", port)
 	}
 	return port
+}
+
+func TestCheckPort(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	if !CheckPort(port) {
+		t.Errorf("CheckPort(%d) = false while listening, want true", port)
+	}
+	ln.Close()
+	closed := findFreeClosedPort(t)
+	if CheckPort(closed) {
+		t.Errorf("CheckPort(%d) = true for a closed port, want false", closed)
+	}
+}
+
+func TestWatcherOnTickFiresEveryPoll(t *testing.T) {
+	var mu sync.Mutex
+	var ticks int
+	w := New(100*time.Millisecond, nil, func() {
+		mu.Lock()
+		ticks++
+		mu.Unlock()
+	})
+	w.Start()
+	defer w.Stop()
+
+	time.Sleep(350 * time.Millisecond)
+
+	mu.Lock()
+	got := ticks
+	mu.Unlock()
+	if got < 2 {
+		t.Errorf("onTick fired %d times, want >= 2 (every poll)", got)
+	}
 }

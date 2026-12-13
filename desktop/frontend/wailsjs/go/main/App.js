@@ -6,6 +6,18 @@ export function AddDomain(arg1, arg2, arg3) {
   return window['go']['main']['App']['AddDomain'](arg1, arg2, arg3);
 }
 
+export function CATrustCommand() {
+  return window['go']['main']['App']['CATrustCommand']();
+}
+
+export function CATrusted() {
+  return window['go']['main']['App']['CATrusted']();
+}
+
+export function CheckEnvironment() {
+  return window['go']['main']['App']['CheckEnvironment']();
+}
+
 export function GetConfig() {
   return window['go']['main']['App']['GetConfig']();
 }
@@ -18,6 +30,10 @@ export function GetStatus() {
   return window['go']['main']['App']['GetStatus']();
 }
 
+export function InstallCLI() {
+  return window['go']['main']['App']['InstallCLI']();
+}
+
 export function IsDaemonRunning() {
   return window['go']['main']['App']['IsDaemonRunning']();
 }
@@ -26,12 +42,20 @@ export function RemoveDomain(arg1) {
   return window['go']['main']['App']['RemoveDomain'](arg1);
 }
 
+export function RunSetup() {
+  return window['go']['main']['App']['RunSetup']();
+}
+
 export function ScanPorts() {
   return window['go']['main']['App']['ScanPorts']();
 }
 
 export function SetConfig(arg1, arg2) {
   return window['go']['main']['App']['SetConfig'](arg1, arg2);
+}
+
+export function SetDomainState(arg1, arg2) {
+  return window['go']['main']['App']['SetDomainState'](arg1, arg2);
 }
 
 export function StartDaemon() {

@@ -26,6 +26,8 @@ export namespace main {
 	    dir: string;
 	    alive: boolean;
 	    https: boolean;
+	    state: string;
+	    active: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new DomainInfo(source);
@@ -38,6 +40,24 @@ export namespace main {
 	        this.dir = source["dir"];
 	        this.alive = source["alive"];
 	        this.https = source["https"];
+	        this.state = source["state"];
+	        this.active = source["active"];
+	    }
+	}
+	export class EnvStatus {
+	    cliInstalled: boolean;
+	    setupDone: boolean;
+	    daemonRunning: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new EnvStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cliInstalled = source["cliInstalled"];
+	        this.setupDone = source["setupDone"];
+	        this.daemonRunning = source["daemonRunning"];
 	    }
 	}
 	export class PortInfo {

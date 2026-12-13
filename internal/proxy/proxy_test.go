@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net"
@@ -53,6 +54,36 @@ func TestProxyForwardsToUpstream(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	if string(body) != "hello from upstream" {
 		t.Errorf("body = %q, want %q", string(body), "hello from upstream")
+	}
+}
+
+// A request that arrived over TLS (terminated here at the proxy) must tell the
+// upstream so via X-Forwarded-Proto: https. Backends gate Secure/SameSite=None
+// cookies on this; without it, cross-site refresh cookies are dropped and the
+// user gets logged out.
+func TestProxyForwardsHTTPSSchemeHeader(t *testing.T) {
+	var gotProto string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotProto = r.Header.Get("X-Forwarded-Proto")
+		w.Write([]byte("ok"))
+	}))
+	defer upstream.Close()
+
+	upstreamPort := upstream.Listener.Addr().(*net.TCPAddr).Port
+
+	mgr := New()
+	mgr.AddRouteHTTPS("cayacart.test", upstreamPort, true)
+	mgr.SetPortStatus(upstreamPort, true)
+
+	// Simulate an inbound HTTPS request (TLS terminated at the proxy).
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Host = "cayacart.test"
+	req.TLS = &tls.ConnectionState{}
+
+	mgr.ServeHTTP(httptest.NewRecorder(), req)
+
+	if gotProto != "https" {
+		t.Errorf("X-Forwarded-Proto = %q, want %q", gotProto, "https")
 	}
 }
 

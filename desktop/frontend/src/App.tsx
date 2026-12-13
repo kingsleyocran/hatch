@@ -1,14 +1,115 @@
 import { useState, useEffect } from 'react';
-import { GetDomains, GetStatus, AddDomain, RemoveDomain, GetConfig, SetConfig, IsDaemonRunning, StartDaemon, StopDaemon, ScanPorts } from '../wailsjs/go/main/App';
+import { GetDomains, GetStatus, AddDomain, RemoveDomain, GetConfig, SetConfig, IsDaemonRunning, StartDaemon, StopDaemon, ScanPorts, CheckEnvironment, InstallCLI, RunSetup, CATrusted, CATrustCommand, SetDomainState } from '../wailsjs/go/main/App';
 import { BrowserOpenURL } from '../wailsjs/runtime/runtime';
 import logoSvg from './assets/logo.svg';
 import './App.css';
 
-type Domain = { domain: string; port: number; dir: string; alive: boolean; https: boolean };
+type Domain = { domain: string; port: number; dir: string; alive: boolean; https: boolean; state: string; active: boolean };
 type Status = { running: boolean; uptime: string; domain_count: number; active_count: number };
 type Config = { default_tld: string; auto_https: boolean; daemon_port: number; https_port: number; dns_port: number };
 type PortInfo = { port: number; name: string; process: string; type: string; dir: string };
 type View = 'domains' | 'settings' | 'quickstart';
+
+function FirstRunScreen({ onDone }: { onDone: () => void }) {
+  const [phase, setPhase] = useState<'idle' | 'installing' | 'setup' | 'trust-help' | 'error'>('idle');
+  const [err, setErr] = useState('');
+  const [trustCmd, setTrustCmd] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const run = async () => {
+    try {
+      setErr('');
+      const env = await CheckEnvironment();
+      if (!env.cliInstalled) {
+        setPhase('installing');
+        await InstallCLI();
+      }
+      setPhase('setup');
+      await RunSetup();
+      const after = await CheckEnvironment();
+      if (!after.setupDone) {
+        throw new Error('Setup did not complete. Please try again.');
+      }
+      if (!(await CATrusted())) {
+        setTrustCmd(await CATrustCommand());
+        setPhase('trust-help');
+        return;
+      }
+      onDone();
+    } catch (e) {
+      setPhase('error');
+      setErr(String(e));
+    }
+  };
+
+  const recheckTrust = async () => {
+    if (await CATrusted()) {
+      onDone();
+    } else {
+      setErr('The certificate still isn\'t trusted. Run the command above, then check again.');
+    }
+  };
+
+  const copyCmd = async () => {
+    try {
+      await navigator.clipboard.writeText(trustCmd);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard unavailable — the user can still select the text manually.
+    }
+  };
+
+  if (phase === 'trust-help') {
+    return (
+      <div className="app">
+        <div className="drag-bar" />
+        <div className="firstrun">
+          <img src={logoSvg} alt="Hatch" width="40" height="40" />
+          <h2 className="firstrun-title">One more step for HTTPS</h2>
+          <p className="firstrun-sub">
+            Almost there. macOS didn't let the certificate be trusted automatically.
+            Paste this into Terminal, enter your password, then click “Check again”:
+          </p>
+          <code className="firstrun-cmd">{trustCmd}</code>
+          <button className="primary-btn firstrun-btn" onClick={copyCmd}>
+            {copied ? 'Copied!' : 'Copy command'}
+          </button>
+          {err && <p className="firstrun-error">{err}</p>}
+          <div className="firstrun-actions">
+            <button className="secondary-btn" onClick={recheckTrust}>Check again</button>
+            <button className="link-btn" onClick={onDone}>Skip for now</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const busy = phase === 'installing' || phase === 'setup';
+  const label =
+    phase === 'installing' ? 'Downloading Hatch…' :
+    phase === 'setup' ? 'Setting up…' :
+    phase === 'error' ? 'Retry' : 'Set up Hatch';
+
+  return (
+    <div className="app">
+      <div className="drag-bar" />
+      <div className="firstrun">
+        <img src={logoSvg} alt="Hatch" width="40" height="40" />
+        <h2 className="firstrun-title">Welcome to Hatch</h2>
+        <p className="firstrun-sub">
+          Hatch needs a one-time setup: it installs a small background service,
+          configures local DNS for your local domains, and adds a trusted
+          certificate so HTTPS works. You'll see a couple of macOS password prompts.
+        </p>
+        {phase === 'error' && <p className="firstrun-error">{err}</p>}
+        <button className="primary-btn firstrun-btn" onClick={run} disabled={busy}>
+          {label}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function App() {
   const [view, setView] = useState<View>('domains');
@@ -19,6 +120,7 @@ function App() {
   const [ports, setPorts] = useState<PortInfo[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
   const [prefillPort, setPrefillPort] = useState<number | null>(null);
+  const [envReady, setEnvReady] = useState<boolean | null>(null);
 
   const refresh = async () => {
     const running = await IsDaemonRunning();
@@ -37,6 +139,12 @@ function App() {
     return () => clearInterval(interval);
   }, []);
 
+  useEffect(() => {
+    CheckEnvironment()
+      .then((env) => setEnvReady(env.cliInstalled && env.setupDone))
+      .catch(() => setEnvReady(false));
+  }, []);
+
   const [error, setError] = useState('');
 
   const handleAdd = async (domain: string, port: number, https: boolean) => {
@@ -53,6 +161,23 @@ function App() {
     await RemoveDomain(domain);
     refresh();
   };
+
+  const handleSetState = async (domain: string, state: string) => {
+    await SetDomainState(domain, state);
+    refresh();
+  };
+
+  if (envReady === null) {
+    return (
+      <div className="app">
+        <div className="drag-bar" />
+        <div className="firstrun"><p className="muted">Checking Hatch…</p></div>
+      </div>
+    );
+  }
+  if (!envReady) {
+    return <FirstRunScreen onDone={() => setEnvReady(true)} />;
+  }
 
   return (
     <div className="app">
@@ -82,6 +207,7 @@ function App() {
             config={config}
             daemonRunning={daemonRunning}
             onRemove={handleRemove}
+            onSetState={handleSetState}
             onRefresh={refresh}
             onShowAdd={() => { setPrefillPort(null); setShowAddModal(true); }}
             onShowAddPort={(port: number) => { setPrefillPort(port); setShowAddModal(true); }}
@@ -128,11 +254,22 @@ function App() {
   );
 }
 
-function DomainsView({ domains, ports, config, daemonRunning, onRemove, onRefresh, onShowAdd, onShowAddPort, onStartDaemon }: {
+function DomainsView({ domains, ports, config, daemonRunning, onRemove, onSetState, onRefresh, onShowAdd, onShowAddPort, onStartDaemon }: {
   domains: Domain[]; ports: PortInfo[]; config: Config | null; daemonRunning: boolean;
-  onRemove: (d: string) => void; onRefresh: () => void; onShowAdd: () => void; onShowAddPort: (port: number) => void; onStartDaemon: () => void;
+  onRemove: (d: string) => void; onSetState: (d: string, state: string) => void; onRefresh: () => void; onShowAdd: () => void; onShowAddPort: (port: number) => void; onStartDaemon: () => void;
 }) {
   const [tab, setTab] = useState<'mapped' | 'ports'>('mapped');
+  const [showPortSearch, setShowPortSearch] = useState(false);
+  const [portSearch, setPortSearch] = useState('');
+
+  const q = portSearch.trim().toLowerCase();
+  const visiblePorts = q
+    ? ports.filter(p =>
+        String(p.port).includes(q) ||
+        p.name.toLowerCase().includes(q) ||
+        p.process.toLowerCase().includes(q) ||
+        p.dir.toLowerCase().includes(q))
+    : ports;
 
   if (!daemonRunning) {
     return (
@@ -151,9 +288,32 @@ function DomainsView({ domains, ports, config, daemonRunning, onRemove, onRefres
         <button className={`tab ${tab === 'mapped' ? 'active' : ''}`} onClick={() => setTab('mapped')}>Mapped Domains</button>
         <button className={`tab ${tab === 'ports' ? 'active' : ''}`} onClick={() => setTab('ports')}>Running Ports</button>
         <div className="tab-spacer" />
+        {tab === 'ports' && (
+          <button
+            className={`icon-btn ${showPortSearch ? 'active' : ''}`}
+            onClick={() => { setShowPortSearch(s => !s); setPortSearch(''); }}
+            title="Search ports"
+          >⌕</button>
+        )}
         <button className="icon-btn" onClick={onShowAdd} title="Add domain">+</button>
         <button className="icon-btn" onClick={onRefresh} title="Refresh">↻</button>
       </div>
+
+      {tab === 'ports' && showPortSearch && (
+        <div className="port-search">
+          <input
+            type="text"
+            placeholder="Filter by port, name, process, or folder…"
+            value={portSearch}
+            onChange={e => setPortSearch(e.target.value)}
+            autoFocus
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            className="port-search-input"
+          />
+        </div>
+      )}
 
       {tab === 'mapped' && (
         <div className="card-list">
@@ -167,7 +327,7 @@ function DomainsView({ domains, ports, config, daemonRunning, onRemove, onRefres
               <div className="card" key={d.domain}>
                 <div className="card-col">
                   <div className="card-row">
-                    <span className={`dot ${d.alive ? 'dot-green' : 'dot-red'}`} />
+                    <span className={`dot ${d.active ? 'dot-green' : 'dot-red'}`} />
                     <div className="card-info">
                       <span className="card-title">{d.domain}</span>
                       <span className="card-sub">{d.https ? 'https' : 'http'}://{d.domain} → localhost:{d.port}</span>
@@ -178,8 +338,17 @@ function DomainsView({ domains, ports, config, daemonRunning, onRemove, onRefres
                     </div>
                   </div>
                   <div className="card-badges">
-                    <span className={`status-label ${d.alive ? 'sl-active' : 'sl-stopped'}`}>{d.alive ? 'Active' : 'Stopped'}</span>
+                    <span className={`status-label ${d.active ? 'sl-active' : 'sl-stopped'}`}>{d.active ? 'Live' : 'Idle'}</span>
                     {d.https && <span className="https-badge">HTTPS</span>}
+                    <div className="mode-toggle" title="Routing: Auto follows the running folder; On forces live; Off never routes">
+                      {(['auto', 'on', 'off'] as const).map(m => (
+                        <button
+                          key={m}
+                          className={`mode-btn ${(d.state || 'auto') === m ? 'active' : ''}`}
+                          onClick={() => onSetState(d.domain, m)}
+                        >{m}</button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -190,12 +359,12 @@ function DomainsView({ domains, ports, config, daemonRunning, onRemove, onRefres
 
       {tab === 'ports' && (
         <div className="card-list">
-          {ports.length === 0 ? (
+          {visiblePorts.length === 0 ? (
             <div className="empty-state">
-              <p>No unmapped ports detected.</p>
+              <p>{q ? `No ports match "${portSearch.trim()}".` : 'No unmapped ports detected.'}</p>
             </div>
           ) : (
-            ports.map(p => (
+            visiblePorts.map(p => (
               <div className="card" key={p.port}>
                 <div className="card-row">
                   <span className="dot dot-amber" />
@@ -228,7 +397,8 @@ function AddDomainModal({ defaultTLD, autoHTTPS, prefillPort, onAdd, onClose }: 
   const [tldOpen, setTldOpen] = useState(false);
 
   const tlds = ['test', 'local', 'localhost', 'dev', 'internal'];
-  const domain = name.includes('.') ? name : `${name}.${tld}`;
+  const endsWithKnownTld = tlds.some(t => name.endsWith(`.${t}`));
+  const domain = endsWithKnownTld ? name : `${name}.${tld}`;
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -237,7 +407,7 @@ function AddDomainModal({ defaultTLD, autoHTTPS, prefillPort, onAdd, onClose }: 
         <div className="form-group">
           <label>Domain name</label>
           <div className="domain-input-row">
-            <input type="text" placeholder="myapp" value={name} onChange={e => setName(e.target.value)} autoFocus className="domain-name-input" />
+            <input type="text" placeholder="myapp" value={name} onChange={e => setName(e.target.value.toLowerCase())} autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false} className="domain-name-input" />
             <div className="tld-picker">
               <button className="tld-btn" onClick={() => setTldOpen(!tldOpen)}>.{tld} ▾</button>
               {tldOpen && (
@@ -249,6 +419,9 @@ function AddDomainModal({ defaultTLD, autoHTTPS, prefillPort, onAdd, onClose }: 
               )}
             </div>
           </div>
+          {name && (
+            <p className="domain-preview">→ {domain}</p>
+          )}
         </div>
         {!prefillPort && (
           <div className="form-group">

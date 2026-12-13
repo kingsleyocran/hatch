@@ -44,6 +44,9 @@ export class HatchSidebarProvider implements vscode.WebviewViewProvider {
         case 'removeDomain':
           vscode.commands.executeCommand('hatch.removeDomain', { project: { domain: msg.domain } });
           break;
+        case 'setState':
+          vscode.commands.executeCommand('hatch.setDomainState', msg.domain, msg.state);
+          break;
         case 'openDomain': {
           const proto = msg.https ? 'https' : 'http';
           vscode.env.openExternal(vscode.Uri.parse(`${proto}://${msg.domain}`));
@@ -183,11 +186,15 @@ export class HatchSidebarProvider implements vscode.WebviewViewProvider {
     }
 
     const domainItems = domains.map(d => {
-      const statusDot = d.alive
+      const statusDot = d.active
         ? '<span class="dot dot-green"></span>'
         : '<span class="dot dot-red"></span>';
-      const statusLabel = d.alive ? 'Active' : 'Stopped';
+      const statusLabel = d.active ? 'Live' : 'Idle';
       const httpsLabel = d.https ? ' · HTTPS' : '';
+      const mode = d.state || 'auto';
+      const modeButtons = ['auto', 'on', 'off'].map(m =>
+        `<button class="mode-btn ${mode === m ? 'active' : ''}" onclick="post('setState', { domain: '${d.domain}', state: '${m}' })">${m}</button>`
+      ).join('');
       return `<div class="card">
         <div class="card-row">
           ${statusDot}
@@ -204,6 +211,7 @@ export class HatchSidebarProvider implements vscode.WebviewViewProvider {
             </button>
           </div>
         </div>
+        <div class="mode-toggle" title="Auto follows the running folder; On forces live; Off never routes">${modeButtons}</div>
       </div>`;
     }).join('');
 
@@ -376,6 +384,31 @@ export class HatchSidebarProvider implements vscode.WebviewViewProvider {
         transition: background 0.15s;
       }
       .card:hover { background: var(--vscode-list-activeSelectionBackground, rgba(255,255,255,0.08)); }
+      .mode-toggle {
+        display: inline-flex;
+        margin-top: 6px;
+        margin-left: 18px;
+        border: 1px solid var(--vscode-widget-border, rgba(255,255,255,0.15));
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .mode-btn {
+        padding: 1px 8px;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+        color: var(--vscode-descriptionForeground, #9ca3af);
+        background: transparent;
+        border: none;
+        border-right: 1px solid var(--vscode-widget-border, rgba(255,255,255,0.15));
+        cursor: pointer;
+      }
+      .mode-btn:last-child { border-right: none; }
+      .mode-btn:hover { color: var(--vscode-foreground); }
+      .mode-btn.active {
+        background: var(--vscode-button-background, #1a2744);
+        color: var(--vscode-button-foreground, #fff);
+      }
       .card-row {
         display: flex;
         align-items: center;

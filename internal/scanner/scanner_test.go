@@ -58,6 +58,44 @@ func TestDetectProjectPython(t *testing.T) {
 	}
 }
 
+func TestDirMatches(t *testing.T) {
+	cases := []struct {
+		name     string
+		actual   string
+		expected string
+		want     bool
+	}{
+		{"exact", "/home/a/proj", "/home/a/proj", true},
+		{"nested", "/home/a/proj/apps/web", "/home/a/proj", true},
+		{"trailing slash", "/home/a/proj/", "/home/a/proj", true},
+		{"prefix not nested", "/home/a/projX", "/home/a/proj", false},
+		{"sibling", "/home/a/other", "/home/a/proj", false},
+		{"empty actual", "", "/home/a/proj", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := DirMatches(c.actual, c.expected); got != c.want {
+				t.Errorf("DirMatches(%q, %q) = %v, want %v", c.actual, c.expected, got, c.want)
+			}
+		})
+	}
+}
+
+func TestDirMatchesSymlink(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+
+	if !DirMatches(real, link) {
+		t.Errorf("DirMatches(real, symlink-to-real) = false, want true")
+	}
+	if !DirMatches(filepath.Join(real, "sub"), link) {
+		t.Errorf("DirMatches(real/sub, symlink-to-real) = false, want true")
+	}
+}
+
 func TestDetectProjectFallback(t *testing.T) {
 	dir := t.TempDir()
 
