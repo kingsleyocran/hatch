@@ -140,3 +140,7 @@ func (l *Linux) InstallCA(certPath string) error {
 	}
 	return nil
 }
+
+func (l *Linux) IsCATrusted(certPath string) bool { return true }
+
+func (l *Linux) CATrustFallbackCommand(certPath string) string { return "" }

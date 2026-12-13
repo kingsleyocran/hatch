@@ -409,6 +409,49 @@ body {
   white-space: pre-wrap;
 }
 .firstrun-btn { margin-top: 8px; min-width: 160px; }
+.firstrun-cmd {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  box-sizing: border-box;
+  margin: 2px 0 0;
+  padding: 10px 12px;
+  background: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #B3D7FC;
+  text-align: left;
+  word-break: break-all;
+  user-select: text;
+}
+.firstrun-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 4px;
+}
+.secondary-btn {
+  padding: 7px 16px;
+  background: #1a2744;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  color: #e5e5e5;
+  font-size: 13px;
+  cursor: pointer;
+}
+.secondary-btn:hover { background: #22304f; }
+.link-btn {
+  background: none;
+  border: none;
+  color: #9ca3af;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.link-btn:hover { color: #e5e5e5; }
 
 .domain-preview {
   margin: 6px 0 0;

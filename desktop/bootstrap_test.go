@@ -58,6 +58,17 @@ func TestSetupCommand(t *testing.T) {
 	})
 }
 
+func TestTrustCommand(t *testing.T) {
+	const bin = "/home/u/.hatch/bin/hatch"
+	name, args := trustCommand(bin)
+	if name != bin {
+		t.Errorf("name = %q, want %q (runs as the user, not pre-elevated)", name, bin)
+	}
+	if len(args) != 1 || args[0] != "trust-ca" {
+		t.Errorf("args = %v, want [trust-ca]", args)
+	}
+}
+
 func TestPlatformAssetName(t *testing.T) {
 	cases := []struct {
 		goos, goarch string

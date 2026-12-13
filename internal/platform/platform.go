@@ -8,5 +8,7 @@ type Platform interface {
 	InstallDaemon(binaryPath, sockPath string) error
 	UninstallDaemon() error
 	InstallCA(certPath string) error
+	IsCATrusted(certPath string) bool
+	CATrustFallbackCommand(certPath string) string
 	NeedsSudo() bool
 }

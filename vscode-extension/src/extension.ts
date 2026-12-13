@@ -364,9 +364,13 @@ async function ensureCATrusted(binaryManager: BinaryManager): Promise<void> {
   const platform = os.platform();
   const { exec } = require('child_process');
 
+  // On macOS, trust must be set from a process attached to the GUI session so
+  // macOS can present its own authentication prompt. Pre-elevating (osascript
+  // "with administrator privileges") detaches the process and the trust dialog
+  // can never appear, so run trust-ca directly as the user here.
   let trustCmd: string;
   if (platform === 'darwin') {
-    trustCmd = `osascript -e 'do shell script "HATCH_DIR=${path.join(os.homedir(), '.hatch')} ${binary} trust-ca" with prompt "Hatch needs to install a certificate authority so HTTPS works on your local domains." with administrator privileges'`;
+    trustCmd = `HATCH_DIR=${path.join(os.homedir(), '.hatch')} "${binary}" trust-ca`;
   } else if (platform === 'linux') {
     trustCmd = `pkexec env HATCH_DIR=${path.join(os.homedir(), '.hatch')} "${binary}" trust-ca`;
   } else {
@@ -380,7 +384,19 @@ async function ensureCATrusted(binaryManager: BinaryManager): Promise<void> {
       });
     });
   } catch {
-    // User cancelled or failed — HTTPS will show browser warning
+    // Trust did not take (prompt denied, or no GUI session). On macOS offer the
+    // exact Terminal command so the user can establish trust by hand.
+    if (platform === 'darwin') {
+      const manualCmd = `sudo security add-trusted-cert -d -r trustRoot -p ssl -k /Library/Keychains/System.keychain ${path.join(os.homedir(), '.hatch', 'ca-cert.pem')}`;
+      const choice = await vscode.window.showWarningMessage(
+        'Hatch could not trust its certificate automatically, so HTTPS will show a browser warning. Run one command in Terminal to fix it.',
+        'Copy command',
+      );
+      if (choice === 'Copy command') {
+        await vscode.env.clipboard.writeText(manualCmd);
+        vscode.window.showInformationMessage('Command copied. Paste it into Terminal and enter your password.');
+      }
+    }
   }
 }
 

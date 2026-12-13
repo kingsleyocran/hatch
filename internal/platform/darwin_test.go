@@ -53,6 +53,14 @@ func TestCertCommonNameInvalid(t *testing.T) {
 	}
 }
 
+func TestCATrustFallbackCommand(t *testing.T) {
+	got := caTrustFallbackCommand("/Users/bob/.hatch/ca-cert.pem")
+	want := "sudo security add-trusted-cert -d -r trustRoot -p ssl -k /Library/Keychains/System.keychain /Users/bob/.hatch/ca-cert.pem"
+	if got != want {
+		t.Errorf("caTrustFallbackCommand =\n  %q\nwant\n  %q", got, want)
+	}
+}
+
 func TestCAKeychains(t *testing.T) {
 	got := caKeychains("/Users/bob/.hatch/ca-cert.pem")
 	want := []string{

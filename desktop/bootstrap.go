@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/kingsleyocran/hatch/internal/config"
+	"github.com/kingsleyocran/hatch/internal/platform"
 )
 
 const (
@@ -213,8 +214,25 @@ func setupCommand(goos, binary, hatchDir string) (string, []string) {
 	}
 }
 
-// RunSetup runs `hatch setup` behind one admin prompt. A cancelled or failed
-// prompt is returned as an error so the frontend can offer a retry.
+// trustCommand builds the invocation that establishes CA trust. Unlike setup,
+// it is NOT pre-elevated: it runs as the user so macOS can present its own
+// authentication prompt. Pre-elevating (e.g. via osascript) detaches the
+// process from the GUI session, so the trust-settings dialog can never appear
+// and trust silently fails.
+func trustCommand(binary string) (string, []string) {
+	return binary, []string{"trust-ca"}
+}
+
+// caCertPath is the path to the local CA certificate.
+func caCertPath() string {
+	return filepath.Join(config.Dir(), "ca-cert.pem")
+}
+
+// RunSetup runs `hatch setup` behind one admin prompt, then establishes CA
+// trust as the user so macOS prompts for a password natively. A cancelled or
+// failed setup prompt is returned as an error so the frontend can offer a
+// retry. Trust is best-effort here: the frontend checks CATrusted afterward and
+// surfaces CATrustCommand when it did not take.
 func (a *App) RunSetup() error {
 	name, args := setupCommand(runtime.GOOS, cliPath(), config.Dir())
 	out, err := exec.Command(name, args...).CombinedOutput()
@@ -225,5 +243,20 @@ func (a *App) RunSetup() error {
 		}
 		return fmt.Errorf("setup failed: %s", msg)
 	}
+
+	tn, ta := trustCommand(cliPath())
+	exec.Command(tn, ta...).CombinedOutput()
 	return nil
+}
+
+// CATrusted reports whether the local CA is trusted by the system. The frontend
+// calls this after setup to decide whether HTTPS will work.
+func (a *App) CATrusted() bool {
+	return platform.Current().IsCATrusted(caCertPath())
+}
+
+// CATrustCommand returns the Terminal command the user can run to establish CA
+// trust manually when the native prompt did not succeed, or "" if none applies.
+func (a *App) CATrustCommand() string {
+	return platform.Current().CATrustFallbackCommand(caCertPath())
 }

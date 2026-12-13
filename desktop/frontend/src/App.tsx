@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { GetDomains, GetStatus, AddDomain, RemoveDomain, GetConfig, SetConfig, IsDaemonRunning, StartDaemon, StopDaemon, ScanPorts, CheckEnvironment, InstallCLI, RunSetup } from '../wailsjs/go/main/App';
+import { GetDomains, GetStatus, AddDomain, RemoveDomain, GetConfig, SetConfig, IsDaemonRunning, StartDaemon, StopDaemon, ScanPorts, CheckEnvironment, InstallCLI, RunSetup, CATrusted, CATrustCommand } from '../wailsjs/go/main/App';
 import { BrowserOpenURL } from '../wailsjs/runtime/runtime';
 import logoSvg from './assets/logo.svg';
 import './App.css';
@@ -11,8 +11,10 @@ type PortInfo = { port: number; name: string; process: string; type: string; dir
 type View = 'domains' | 'settings' | 'quickstart';
 
 function FirstRunScreen({ onDone }: { onDone: () => void }) {
-  const [phase, setPhase] = useState<'idle' | 'installing' | 'setup' | 'error'>('idle');
+  const [phase, setPhase] = useState<'idle' | 'installing' | 'setup' | 'trust-help' | 'error'>('idle');
   const [err, setErr] = useState('');
+  const [trustCmd, setTrustCmd] = useState('');
+  const [copied, setCopied] = useState(false);
 
   const run = async () => {
     try {
@@ -28,12 +30,60 @@ function FirstRunScreen({ onDone }: { onDone: () => void }) {
       if (!after.setupDone) {
         throw new Error('Setup did not complete. Please try again.');
       }
+      if (!(await CATrusted())) {
+        setTrustCmd(await CATrustCommand());
+        setPhase('trust-help');
+        return;
+      }
       onDone();
     } catch (e) {
       setPhase('error');
       setErr(String(e));
     }
   };
+
+  const recheckTrust = async () => {
+    if (await CATrusted()) {
+      onDone();
+    } else {
+      setErr('The certificate still isn\'t trusted. Run the command above, then check again.');
+    }
+  };
+
+  const copyCmd = async () => {
+    try {
+      await navigator.clipboard.writeText(trustCmd);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard unavailable — the user can still select the text manually.
+    }
+  };
+
+  if (phase === 'trust-help') {
+    return (
+      <div className="app">
+        <div className="drag-bar" />
+        <div className="firstrun">
+          <img src={logoSvg} alt="Hatch" width="40" height="40" />
+          <h2 className="firstrun-title">One more step for HTTPS</h2>
+          <p className="firstrun-sub">
+            Almost there. macOS didn't let the certificate be trusted automatically.
+            Paste this into Terminal, enter your password, then click “Check again”:
+          </p>
+          <code className="firstrun-cmd">{trustCmd}</code>
+          <button className="primary-btn firstrun-btn" onClick={copyCmd}>
+            {copied ? 'Copied!' : 'Copy command'}
+          </button>
+          {err && <p className="firstrun-error">{err}</p>}
+          <div className="firstrun-actions">
+            <button className="secondary-btn" onClick={recheckTrust}>Check again</button>
+            <button className="link-btn" onClick={onDone}>Skip for now</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const busy = phase === 'installing' || phase === 'setup';
   const label =
@@ -50,7 +100,7 @@ function FirstRunScreen({ onDone }: { onDone: () => void }) {
         <p className="firstrun-sub">
           Hatch needs a one-time setup: it installs a small background service,
           configures local DNS for your local domains, and adds a trusted
-          certificate so HTTPS works. You'll see one macOS password prompt.
+          certificate so HTTPS works. You'll see a couple of macOS password prompts.
         </p>
         {phase === 'error' && <p className="firstrun-error">{err}</p>}
         <button className="primary-btn firstrun-btn" onClick={run} disabled={busy}>
