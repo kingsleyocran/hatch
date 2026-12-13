@@ -28,6 +28,8 @@ export function ScanPorts():Promise<Array<main.PortInfo>>;
 
 export function SetConfig(arg1:string,arg2:string):Promise<string>;
 
+export function SetDomainState(arg1:string,arg2:string):Promise<string>;
+
 export function StartDaemon():Promise<string>;
 
 export function StopDaemon():Promise<string>;

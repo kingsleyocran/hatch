@@ -28,6 +28,8 @@ type DomainInfo struct {
 	Dir    string `json:"dir"`
 	Alive  bool   `json:"alive"`
 	HTTPS  bool   `json:"https"`
+	State  string `json:"state"`
+	Active bool   `json:"active"`
 }
 
 type StatusInfo struct {
@@ -51,6 +53,7 @@ type request struct {
 	Port   int    `json:"port,omitempty"`
 	Dir    string `json:"dir,omitempty"`
 	HTTPS  bool   `json:"https,omitempty"`
+	State  string `json:"state,omitempty"`
 }
 
 type response struct {
@@ -107,6 +110,17 @@ func (a *App) GetStatus() *StatusInfo {
 func (a *App) AddDomain(domain string, port int, https bool) string {
 	dir, _ := os.Getwd()
 	resp, err := a.send(request{Action: "add", Domain: domain, Port: port, Dir: dir, HTTPS: https})
+	if err != nil {
+		return err.Error()
+	}
+	if !resp.OK {
+		return resp.Message
+	}
+	return ""
+}
+
+func (a *App) SetDomainState(domain, state string) string {
+	resp, err := a.send(request{Action: "set-state", Domain: domain, State: state})
 	if err != nil {
 		return err.Error()
 	}

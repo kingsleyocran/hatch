@@ -70,7 +70,7 @@ suite('DaemonClient', () => {
     server = createMockServer(socketPath, () => ({
       ok: true,
       projects: [
-        { domain: 'cayacart.test', port: 3000, dir: '/tmp', alive: true, https: false },
+        { domain: 'cayacart.test', port: 3000, dir: '/tmp', alive: true, https: false, state: 'auto', active: true },
       ],
     }));
 

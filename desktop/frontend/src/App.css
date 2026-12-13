@@ -540,6 +540,28 @@ body {
   border-radius: 3px;
   letter-spacing: 0.5px;
 }
+.mode-toggle {
+  display: inline-flex;
+  margin-left: auto;
+  border: 1px solid #2a3a5c;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.mode-btn {
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: #6b7280;
+  background: #0A1628;
+  border: none;
+  border-right: 1px solid #2a3a5c;
+  cursor: pointer;
+}
+.mode-btn:last-child { border-right: none; }
+.mode-btn:hover { color: #B3D7FC; }
+.mode-btn.active { background: #1a2744; color: #B3D7FC; }
 
 /* Card Column Layout */
 .card-col {

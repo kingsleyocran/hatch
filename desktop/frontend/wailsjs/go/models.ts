@@ -26,6 +26,8 @@ export namespace main {
 	    dir: string;
 	    alive: boolean;
 	    https: boolean;
+	    state: string;
+	    active: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new DomainInfo(source);
@@ -38,6 +40,8 @@ export namespace main {
 	        this.dir = source["dir"];
 	        this.alive = source["alive"];
 	        this.https = source["https"];
+	        this.state = source["state"];
+	        this.active = source["active"];
 	    }
 	}
 	export class EnvStatus {

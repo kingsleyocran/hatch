@@ -87,6 +87,15 @@ export class DaemonClient {
     return resp.message || '';
   }
 
+  async setState(domain: string, state: string): Promise<string> {
+    const resp = await this.sendChecked({
+      action: Actions.SetState,
+      domain,
+      state,
+    });
+    return resp.message || '';
+  }
+
   async list(): Promise<ProjectStatus[]> {
     const resp = await this.sendChecked({ action: Actions.List });
     return resp.projects || [];
