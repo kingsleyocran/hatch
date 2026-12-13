@@ -4,6 +4,10 @@ import {main} from '../models';
 
 export function AddDomain(arg1:string,arg2:number,arg3:boolean):Promise<string>;
 
+export function CATrustCommand():Promise<string>;
+
+export function CATrusted():Promise<boolean>;
+
 export function CheckEnvironment():Promise<main.EnvStatus>;
 
 export function GetConfig():Promise<main.ConfigInfo>;

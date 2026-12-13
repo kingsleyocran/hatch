@@ -6,6 +6,14 @@ export function AddDomain(arg1, arg2, arg3) {
   return window['go']['main']['App']['AddDomain'](arg1, arg2, arg3);
 }
 
+export function CATrustCommand() {
+  return window['go']['main']['App']['CATrustCommand']();
+}
+
+export function CATrusted() {
+  return window['go']['main']['App']['CATrusted']();
+}
+
 export function CheckEnvironment() {
   return window['go']['main']['App']['CheckEnvironment']();
 }

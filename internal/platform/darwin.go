@@ -3,12 +3,67 @@
 package platform
 
 import (
+	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 )
+
+const systemKeychain = "/Library/Keychains/System.keychain"
+
+// certCommonName parses the first CERTIFICATE block in pemData and returns its
+// Subject CommonName.
+func certCommonName(pemData []byte) (string, error) {
+	block, _ := pem.Decode(pemData)
+	if block == nil || block.Type != "CERTIFICATE" {
+		return "", fmt.Errorf("no CERTIFICATE block in PEM data")
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return "", fmt.Errorf("parse certificate: %w", err)
+	}
+	return cert.Subject.CommonName, nil
+}
+
+// caKeychains returns the keychains a CA at certPath may have been installed
+// into: the System keychain, and the user's login keychain derived from the
+// certificate's location (certPath is $HATCH_DIR/ca-cert.pem, and $HATCH_DIR is
+// $HOME/.hatch).
+func caKeychains(certPath string) []string {
+	home := filepath.Dir(filepath.Dir(certPath))
+	return []string{
+		systemKeychain,
+		filepath.Join(home, "Library", "Keychains", "login.keychain-db"),
+	}
+}
+
+// caTrustFallbackCommand returns the Terminal command a user can run by hand to
+// establish trust when the app's own prompt could not (e.g. no GUI session).
+func caTrustFallbackCommand(certPath string) string {
+	return fmt.Sprintf(
+		"sudo security add-trusted-cert -d -r trustRoot -p ssl -k %s %s",
+		systemKeychain, certPath,
+	)
+}
+
+// isCATrusted reports whether the CA at certPath is trusted for the SSL policy.
+func isCATrusted(certPath string) bool {
+	return exec.Command("security", "verify-cert", "-c", certPath, "-p", "ssl").Run() == nil
+}
+
+// purgeCertByName deletes every certificate with the given common name from the
+// keychain, looping until none remain (security deletes one match per call).
+func purgeCertByName(commonName, keychain string) {
+	for i := 0; i < 50; i++ {
+		cmd := exec.Command("security", "delete-certificate", "-c", commonName, keychain)
+		if err := cmd.Run(); err != nil {
+			return
+		}
+	}
+}
 
 type Darwin struct{}
 
@@ -183,13 +238,45 @@ func (d *Darwin) UninstallDaemon() error {
 }
 
 func (d *Darwin) InstallCA(certPath string) error {
+	pemData, err := os.ReadFile(certPath)
+	if err != nil {
+		return fmt.Errorf("read CA certificate: %w", err)
+	}
+	cn, err := certCommonName(pemData)
+	if err != nil {
+		return fmt.Errorf("read CA common name: %w", err)
+	}
+
+	// Remove any previously trusted copy, then purge every certificate sharing
+	// this CA's common name from both the System and login keychains, so a stale
+	// CA can never collide by name with the one we are about to install.
 	exec.Command("security", "remove-trusted-cert", "-d", certPath).CombinedOutput()
+	for _, keychain := range caKeychains(certPath) {
+		purgeCertByName(cn, keychain)
+	}
 
 	cmd := exec.Command("security", "add-trusted-cert", "-d", "-r", "trustRoot",
-		"-p", "ssl", "-k", "/Library/Keychains/System.keychain", certPath)
+		"-p", "ssl", "-k", systemKeychain, certPath)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("security add-trusted-cert: %s: %w", string(out), err)
+		return fmt.Errorf("security add-trusted-cert: %s: %w\n\nTo trust it manually, run:\n  %s",
+			string(out), err, caTrustFallbackCommand(certPath))
+	}
+
+	// Adding the cert can succeed while the trust-settings change is silently
+	// denied (e.g. when run detached from a GUI session). Confirm trust actually
+	// took, so we never report false success.
+	if !isCATrusted(certPath) {
+		return fmt.Errorf("CA added but not trusted; the trust prompt may have been denied or unavailable.\n\nTo trust it manually, run:\n  %s",
+			caTrustFallbackCommand(certPath))
 	}
 	return nil
+}
+
+func (d *Darwin) IsCATrusted(certPath string) bool {
+	return isCATrusted(certPath)
+}
+
+func (d *Darwin) CATrustFallbackCommand(certPath string) string {
+	return caTrustFallbackCommand(certPath)
 }
