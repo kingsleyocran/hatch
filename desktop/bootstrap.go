@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 
@@ -146,4 +147,48 @@ func (a *App) InstallCLI() error {
 		return err
 	}
 	return downloadTo(url, cliPath())
+}
+
+// EnvStatus reports what first-run setup still needs to do.
+type EnvStatus struct {
+	CLIInstalled  bool `json:"cliInstalled"`
+	SetupDone     bool `json:"setupDone"`
+	DaemonRunning bool `json:"daemonRunning"`
+}
+
+// setupDonePath returns the file whose existence signals that `hatch setup`
+// has already run for this platform and TLD.
+func setupDonePath(goos, tld, hatchDir string) string {
+	switch goos {
+	case "darwin":
+		return "/etc/resolver/" + tld
+	case "linux":
+		return "/etc/systemd/resolved.conf.d/hatch.conf"
+	default:
+		return filepath.Join(hatchDir, ".setup-done")
+	}
+}
+
+// CheckEnvironment reports whether the CLI is installed, setup has run, and the
+// daemon is up — so the frontend can decide whether to show the first-run flow.
+func (a *App) CheckEnvironment() EnvStatus {
+	cli := false
+	if _, err := os.Stat(cliPath()); err == nil {
+		cli = true
+	} else if _, err := exec.LookPath("hatch"); err == nil {
+		cli = true
+	}
+
+	tld := "test"
+	if cfg, err := config.Load(config.DefaultPath()); err == nil && cfg.DefaultTLD != "" {
+		tld = cfg.DefaultTLD
+	}
+	_, err := os.Stat(setupDonePath(runtime.GOOS, tld, config.Dir()))
+	setup := err == nil
+
+	return EnvStatus{
+		CLIInstalled:  cli,
+		SetupDone:     setup,
+		DaemonRunning: a.IsDaemonRunning(),
+	}
 }

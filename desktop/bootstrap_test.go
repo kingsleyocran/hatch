@@ -52,6 +52,22 @@ func TestPickAssetURL(t *testing.T) {
 	}
 }
 
+func TestSetupDonePath(t *testing.T) {
+	cases := []struct {
+		goos, tld, hatchDir, want string
+	}{
+		{"darwin", "test", "/home/u/.hatch", "/etc/resolver/test"},
+		{"darwin", "local", "/home/u/.hatch", "/etc/resolver/local"},
+		{"linux", "test", "/home/u/.hatch", "/etc/systemd/resolved.conf.d/hatch.conf"},
+		{"windows", "test", "/home/u/.hatch", filepath.Join("/home/u/.hatch", ".setup-done")},
+	}
+	for _, c := range cases {
+		if got := setupDonePath(c.goos, c.tld, c.hatchDir); got != c.want {
+			t.Errorf("setupDonePath(%q,%q,%q) = %q, want %q", c.goos, c.tld, c.hatchDir, got, c.want)
+		}
+	}
+}
+
 func TestDownloadToWritesExecutable(t *testing.T) {
 	body := []byte("#!/bin/sh\necho hatch\n")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
