@@ -203,6 +203,17 @@ function DomainsView({ domains, ports, config, daemonRunning, onRemove, onRefres
   onRemove: (d: string) => void; onRefresh: () => void; onShowAdd: () => void; onShowAddPort: (port: number) => void; onStartDaemon: () => void;
 }) {
   const [tab, setTab] = useState<'mapped' | 'ports'>('mapped');
+  const [showPortSearch, setShowPortSearch] = useState(false);
+  const [portSearch, setPortSearch] = useState('');
+
+  const q = portSearch.trim().toLowerCase();
+  const visiblePorts = q
+    ? ports.filter(p =>
+        String(p.port).includes(q) ||
+        p.name.toLowerCase().includes(q) ||
+        p.process.toLowerCase().includes(q) ||
+        p.dir.toLowerCase().includes(q))
+    : ports;
 
   if (!daemonRunning) {
     return (
@@ -221,9 +232,32 @@ function DomainsView({ domains, ports, config, daemonRunning, onRemove, onRefres
         <button className={`tab ${tab === 'mapped' ? 'active' : ''}`} onClick={() => setTab('mapped')}>Mapped Domains</button>
         <button className={`tab ${tab === 'ports' ? 'active' : ''}`} onClick={() => setTab('ports')}>Running Ports</button>
         <div className="tab-spacer" />
+        {tab === 'ports' && (
+          <button
+            className={`icon-btn ${showPortSearch ? 'active' : ''}`}
+            onClick={() => { setShowPortSearch(s => !s); setPortSearch(''); }}
+            title="Search ports"
+          >⌕</button>
+        )}
         <button className="icon-btn" onClick={onShowAdd} title="Add domain">+</button>
         <button className="icon-btn" onClick={onRefresh} title="Refresh">↻</button>
       </div>
+
+      {tab === 'ports' && showPortSearch && (
+        <div className="port-search">
+          <input
+            type="text"
+            placeholder="Filter by port, name, process, or folder…"
+            value={portSearch}
+            onChange={e => setPortSearch(e.target.value)}
+            autoFocus
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            className="port-search-input"
+          />
+        </div>
+      )}
 
       {tab === 'mapped' && (
         <div className="card-list">
@@ -260,12 +294,12 @@ function DomainsView({ domains, ports, config, daemonRunning, onRemove, onRefres
 
       {tab === 'ports' && (
         <div className="card-list">
-          {ports.length === 0 ? (
+          {visiblePorts.length === 0 ? (
             <div className="empty-state">
-              <p>No unmapped ports detected.</p>
+              <p>{q ? `No ports match "${portSearch.trim()}".` : 'No unmapped ports detected.'}</p>
             </div>
           ) : (
-            ports.map(p => (
+            visiblePorts.map(p => (
               <div className="card" key={p.port}>
                 <div className="card-row">
                   <span className="dot dot-amber" />
@@ -308,7 +342,7 @@ function AddDomainModal({ defaultTLD, autoHTTPS, prefillPort, onAdd, onClose }: 
         <div className="form-group">
           <label>Domain name</label>
           <div className="domain-input-row">
-            <input type="text" placeholder="myapp" value={name} onChange={e => setName(e.target.value)} autoFocus className="domain-name-input" />
+            <input type="text" placeholder="myapp" value={name} onChange={e => setName(e.target.value.toLowerCase())} autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false} className="domain-name-input" />
             <div className="tld-picker">
               <button className="tld-btn" onClick={() => setTldOpen(!tldOpen)}>.{tld} ▾</button>
               {tldOpen && (
