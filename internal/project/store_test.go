@@ -134,3 +134,74 @@ func TestSaveAndReload(t *testing.T) {
 		t.Errorf("reloaded Domain = %q, want %q", projects[0].Domain, "cayacart.test")
 	}
 }
+
+func TestProjectModeDefaultsAuto(t *testing.T) {
+	if got := (Project{}).Mode(); got != "auto" {
+		t.Errorf("empty State Mode() = %q, want auto", got)
+	}
+	if got := (Project{State: "on"}).Mode(); got != "on" {
+		t.Errorf("Mode() = %q, want on", got)
+	}
+}
+
+func newStoreWith(t *testing.T, ps ...Project) *Store {
+	t.Helper()
+	s := &Store{path: filepath.Join(t.TempDir(), "projects.yaml")}
+	for _, p := range ps {
+		if err := s.Add(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return s
+}
+
+func TestSetStateInvalid(t *testing.T) {
+	s := newStoreWith(t, Project{Domain: "a.test", Port: 3000})
+	if err := s.SetState("a.test", "bogus"); err == nil {
+		t.Error("expected error for invalid state")
+	}
+	if s.List()[0].State != "" {
+		t.Error("invalid state must not mutate the project")
+	}
+}
+
+func TestSetStateUnknownDomain(t *testing.T) {
+	s := newStoreWith(t, Project{Domain: "a.test", Port: 3000})
+	if err := s.SetState("nope.test", "on"); err == nil {
+		t.Error("expected error for unknown domain")
+	}
+}
+
+func TestSetStateOnForcesSiblingsOff(t *testing.T) {
+	s := newStoreWith(t,
+		Project{Domain: "a.test", Port: 3000},
+		Project{Domain: "b.test", Port: 3000},
+		Project{Domain: "c.test", Port: 8000},
+	)
+	if err := s.SetState("a.test", "on"); err != nil {
+		t.Fatal(err)
+	}
+	byDomain := map[string]string{}
+	for _, p := range s.List() {
+		byDomain[p.Domain] = p.Mode()
+	}
+	if byDomain["a.test"] != "on" {
+		t.Errorf("a.test = %q, want on", byDomain["a.test"])
+	}
+	if byDomain["b.test"] != "off" {
+		t.Errorf("b.test (same port) = %q, want off", byDomain["b.test"])
+	}
+	if byDomain["c.test"] != "auto" {
+		t.Errorf("c.test (other port) = %q, want auto (untouched)", byDomain["c.test"])
+	}
+}
+
+func TestSetStateOffAndAuto(t *testing.T) {
+	s := newStoreWith(t, Project{Domain: "a.test", Port: 3000})
+	if err := s.SetState("a.test", "off"); err != nil || s.List()[0].State != "off" {
+		t.Fatalf("set off failed: err=%v state=%q", err, s.List()[0].State)
+	}
+	if err := s.SetState("a.test", "auto"); err != nil || s.List()[0].Mode() != "auto" {
+		t.Fatalf("set auto failed: err=%v mode=%q", err, s.List()[0].Mode())
+	}
+}

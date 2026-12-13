@@ -15,7 +15,17 @@ type Project struct {
 	Domain  string    `yaml:"domain"`
 	Port    int       `yaml:"port"`
 	HTTPS   bool      `yaml:"https"`
+	State   string    `yaml:"state,omitempty"`
 	Created time.Time `yaml:"created"`
+}
+
+// Mode returns the normalized routing mode: "auto" (the default when State is
+// empty), "on", or "off".
+func (p Project) Mode() string {
+	if p.State == "" {
+		return "auto"
+	}
+	return p.State
 }
 
 type storeData struct {
@@ -91,6 +101,41 @@ func (s *Store) Remove(domain string) error {
 	}
 
 	return fmt.Errorf("domain %q not found", domain)
+}
+
+// SetState sets a domain's routing mode. Valid states are "auto", "on" and
+// "off". Setting a domain "on" forces every other domain on the same port to
+// "off", so at most one domain is pinned live per port.
+func (s *Store) SetState(domain, state string) error {
+	switch state {
+	case "auto", "on", "off":
+	default:
+		return fmt.Errorf("invalid state %q (want auto, on, or off)", state)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	idx := -1
+	for i, p := range s.projects {
+		if p.Domain == domain {
+			idx = i
+			break
+		}
+	}
+	if idx == -1 {
+		return fmt.Errorf("domain %q not found", domain)
+	}
+
+	if state == "on" {
+		for i := range s.projects {
+			if i != idx && s.projects[i].Port == s.projects[idx].Port {
+				s.projects[i].State = "off"
+			}
+		}
+	}
+	s.projects[idx].State = state
+	return nil
 }
 
 func (s *Store) List() []Project {
