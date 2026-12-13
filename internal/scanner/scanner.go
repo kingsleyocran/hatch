@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -8,7 +9,12 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
+
+// lsofTimeout bounds every lsof invocation so a stuck probe can never hang the
+// daemon's routing recompute.
+const lsofTimeout = 4 * time.Second
 
 type Service struct {
 	Port int
@@ -19,7 +25,9 @@ type Service struct {
 }
 
 func ScanPorts() ([]Service, error) {
-	out, err := exec.Command("lsof", "-iTCP", "-sTCP:LISTEN", "-n", "-P", "-F", "pcn").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), lsofTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "lsof", "-iTCP", "-sTCP:LISTEN", "-n", "-P", "-F", "pcn").Output()
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +117,9 @@ func DirMatches(actual, expected string) bool {
 }
 
 func findProcessDir(pid int) string {
-	out, err := exec.Command("lsof", "-p", strconv.Itoa(pid), "-Fn", "-d", "cwd").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), lsofTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "lsof", "-p", strconv.Itoa(pid), "-Fn", "-d", "cwd").Output()
 	if err != nil {
 		return ""
 	}
