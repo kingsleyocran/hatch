@@ -4,15 +4,21 @@ import {main} from '../models';
 
 export function AddDomain(arg1:string,arg2:number,arg3:boolean):Promise<string>;
 
+export function CheckEnvironment():Promise<main.EnvStatus>;
+
 export function GetConfig():Promise<main.ConfigInfo>;
 
 export function GetDomains():Promise<Array<main.DomainInfo>>;
 
 export function GetStatus():Promise<main.StatusInfo>;
 
+export function InstallCLI():Promise<void>;
+
 export function IsDaemonRunning():Promise<boolean>;
 
 export function RemoveDomain(arg1:string):Promise<string>;
+
+export function RunSetup():Promise<void>;
 
 export function ScanPorts():Promise<Array<main.PortInfo>>;
 
