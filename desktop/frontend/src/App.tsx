@@ -523,6 +523,7 @@ function QuickStartView() {
             <tr><td><code>hatch rm</code></td><td>Remove mapping</td></tr>
             <tr><td><code>hatch ls</code></td><td>List all domains</td></tr>
             <tr><td><code>hatch scan</code></td><td>Detect running ports</td></tr>
+            <tr><td><code>hatch toggle</code></td><td>Set a domain on / off / auto</td></tr>
             <tr><td><code>hatch status</code></td><td>Daemon health</td></tr>
           </tbody>
         </table>
