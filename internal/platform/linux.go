@@ -144,3 +144,8 @@ func (l *Linux) InstallCA(certPath string) error {
 func (l *Linux) IsCATrusted(certPath string) bool { return true }
 
 func (l *Linux) CATrustFallbackCommand(certPath string) string { return "" }
+
+// AddHostEntry/RemoveHostEntry are no-ops on Linux: resolution is handled by the
+// systemd-resolved drop-in for the TLD.
+func (l *Linux) AddHostEntry(domain string) error    { return nil }
+func (l *Linux) RemoveHostEntry(domain string) error { return nil }

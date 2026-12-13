@@ -280,3 +280,8 @@ func (d *Darwin) IsCATrusted(certPath string) bool {
 func (d *Darwin) CATrustFallbackCommand(certPath string) string {
 	return caTrustFallbackCommand(certPath)
 }
+
+// AddHostEntry/RemoveHostEntry are no-ops on macOS: resolution is handled by the
+// /etc/resolver wildcard for the TLD.
+func (d *Darwin) AddHostEntry(domain string) error    { return nil }
+func (d *Darwin) RemoveHostEntry(domain string) error { return nil }
