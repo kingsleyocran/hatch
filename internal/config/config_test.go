@@ -1,9 +1,25 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestMarkSetupCompleteWritesMarker(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HATCH_DIR", dir)
+
+	if _, err := os.Stat(SetupMarkerPath()); !os.IsNotExist(err) {
+		t.Fatalf("marker should not exist before setup")
+	}
+	if err := MarkSetupComplete(); err != nil {
+		t.Fatalf("MarkSetupComplete: %v", err)
+	}
+	if _, err := os.Stat(SetupMarkerPath()); err != nil {
+		t.Errorf("marker not created at %s: %v", SetupMarkerPath(), err)
+	}
+}
 
 func TestDefaultConfig(t *testing.T) {
 	cfg := Default()

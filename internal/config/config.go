@@ -46,6 +46,21 @@ func DefaultPath() string {
 	return filepath.Join(Dir(), "config.yaml")
 }
 
+// SetupMarkerPath is a file written when `hatch setup` completes. It is the
+// cross-platform signal that setup has run (used directly on Windows, where
+// there is no resolver file to probe).
+func SetupMarkerPath() string {
+	return filepath.Join(Dir(), ".setup-done")
+}
+
+// MarkSetupComplete records that setup finished successfully.
+func MarkSetupComplete() error {
+	if err := os.MkdirAll(Dir(), 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(SetupMarkerPath(), []byte("ok\n"), 0644)
+}
+
 func (c *Config) SocketPath() string {
 	if runtime.GOOS == "windows" {
 		return "127.0.0.1:19876"

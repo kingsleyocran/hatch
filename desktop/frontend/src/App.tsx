@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { GetDomains, GetStatus, AddDomain, RemoveDomain, GetConfig, SetConfig, IsDaemonRunning, StartDaemon, StopDaemon, ScanPorts } from '../wailsjs/go/main/App';
+import { GetDomains, GetStatus, AddDomain, RemoveDomain, GetConfig, SetConfig, IsDaemonRunning, StartDaemon, StopDaemon, ScanPorts, CheckEnvironment, InstallCLI, RunSetup } from '../wailsjs/go/main/App';
 import { BrowserOpenURL } from '../wailsjs/runtime/runtime';
 import logoSvg from './assets/logo.svg';
 import './App.css';
@@ -10,6 +10,57 @@ type Config = { default_tld: string; auto_https: boolean; daemon_port: number; h
 type PortInfo = { port: number; name: string; process: string; type: string; dir: string };
 type View = 'domains' | 'settings' | 'quickstart';
 
+function FirstRunScreen({ onDone }: { onDone: () => void }) {
+  const [phase, setPhase] = useState<'idle' | 'installing' | 'setup' | 'error'>('idle');
+  const [err, setErr] = useState('');
+
+  const run = async () => {
+    try {
+      setErr('');
+      const env = await CheckEnvironment();
+      if (!env.cliInstalled) {
+        setPhase('installing');
+        await InstallCLI();
+      }
+      setPhase('setup');
+      await RunSetup();
+      const after = await CheckEnvironment();
+      if (!after.setupDone) {
+        throw new Error('Setup did not complete. Please try again.');
+      }
+      onDone();
+    } catch (e) {
+      setPhase('error');
+      setErr(String(e));
+    }
+  };
+
+  const busy = phase === 'installing' || phase === 'setup';
+  const label =
+    phase === 'installing' ? 'Downloading Hatch…' :
+    phase === 'setup' ? 'Setting up…' :
+    phase === 'error' ? 'Retry' : 'Set up Hatch';
+
+  return (
+    <div className="app">
+      <div className="drag-bar" />
+      <div className="firstrun">
+        <img src={logoSvg} alt="Hatch" width="40" height="40" />
+        <h2 className="firstrun-title">Welcome to Hatch</h2>
+        <p className="firstrun-sub">
+          Hatch needs a one-time setup: it installs a small background service,
+          configures local DNS for your local domains, and adds a trusted
+          certificate so HTTPS works. You'll see one macOS password prompt.
+        </p>
+        {phase === 'error' && <p className="firstrun-error">{err}</p>}
+        <button className="primary-btn firstrun-btn" onClick={run} disabled={busy}>
+          {label}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [view, setView] = useState<View>('domains');
   const [domains, setDomains] = useState<Domain[]>([]);
@@ -19,6 +70,7 @@ function App() {
   const [ports, setPorts] = useState<PortInfo[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
   const [prefillPort, setPrefillPort] = useState<number | null>(null);
+  const [envReady, setEnvReady] = useState<boolean | null>(null);
 
   const refresh = async () => {
     const running = await IsDaemonRunning();
@@ -37,6 +89,12 @@ function App() {
     return () => clearInterval(interval);
   }, []);
 
+  useEffect(() => {
+    CheckEnvironment()
+      .then((env) => setEnvReady(env.cliInstalled && env.setupDone))
+      .catch(() => setEnvReady(false));
+  }, []);
+
   const [error, setError] = useState('');
 
   const handleAdd = async (domain: string, port: number, https: boolean) => {
@@ -53,6 +111,18 @@ function App() {
     await RemoveDomain(domain);
     refresh();
   };
+
+  if (envReady === null) {
+    return (
+      <div className="app">
+        <div className="drag-bar" />
+        <div className="firstrun"><p className="muted">Checking Hatch…</p></div>
+      </div>
+    );
+  }
+  if (!envReady) {
+    return <FirstRunScreen onDone={() => setEnvReady(true)} />;
+  }
 
   return (
     <div className="app">

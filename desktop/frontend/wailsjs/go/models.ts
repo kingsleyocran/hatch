@@ -40,6 +40,22 @@ export namespace main {
 	        this.https = source["https"];
 	    }
 	}
+	export class EnvStatus {
+	    cliInstalled: boolean;
+	    setupDone: boolean;
+	    daemonRunning: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new EnvStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cliInstalled = source["cliInstalled"];
+	        this.setupDone = source["setupDone"];
+	        this.daemonRunning = source["daemonRunning"];
+	    }
+	}
 	export class PortInfo {
 	    port: number;
 	    name: string;

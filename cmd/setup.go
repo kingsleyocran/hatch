@@ -84,6 +84,10 @@ var setupCmd = &cobra.Command{
 		}
 		fmt.Println("  ✓ Config saved")
 
+		if err := config.MarkSetupComplete(); err != nil {
+			return fmt.Errorf("mark setup complete: %w", err)
+		}
+
 		// Fix ownership so user apps can write config
 		if sudoUser := os.Getenv("SUDO_USER"); sudoUser != "" {
 			exec.Command("chown", "-R", sudoUser, config.Dir()).Run()
