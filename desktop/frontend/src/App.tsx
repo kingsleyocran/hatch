@@ -228,7 +228,8 @@ function AddDomainModal({ defaultTLD, autoHTTPS, prefillPort, onAdd, onClose }: 
   const [tldOpen, setTldOpen] = useState(false);
 
   const tlds = ['test', 'local', 'localhost', 'dev', 'internal'];
-  const domain = name.includes('.') ? name : `${name}.${tld}`;
+  const endsWithKnownTld = tlds.some(t => name.endsWith(`.${t}`));
+  const domain = endsWithKnownTld ? name : `${name}.${tld}`;
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -249,6 +250,9 @@ function AddDomainModal({ defaultTLD, autoHTTPS, prefillPort, onAdd, onClose }: 
               )}
             </div>
           </div>
+          {name && (
+            <p className="domain-preview">→ {domain}</p>
+          )}
         </div>
         {!prefillPort && (
           <div className="form-group">

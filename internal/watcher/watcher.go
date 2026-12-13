@@ -5,35 +5,46 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/kingsleyocran/hatch/internal/scanner"
 )
 
 type portState struct {
 	alive    bool
 	reported bool
+	dir      string
 }
 
 type Watcher struct {
-	mu       sync.RWMutex
-	ports    map[int]*portState
-	interval time.Duration
-	onChange func(port int, alive bool)
-	quit     chan struct{}
-	wg       sync.WaitGroup
+	mu          sync.RWMutex
+	ports       map[int]*portState
+	interval    time.Duration
+	onChange    func(port int, alive bool)
+	dirResolver func() map[int]string
+	quit        chan struct{}
+	wg          sync.WaitGroup
 }
 
-func New(interval time.Duration, onChange func(port int, alive bool)) *Watcher {
+// New creates a Watcher. dirResolver, when non-nil, returns the current
+// map of listening port -> process working directory; it makes liveness
+// directory-aware. A nil resolver (or a port the resolver does not know)
+// falls back to listening-only liveness.
+func New(interval time.Duration, onChange func(port int, alive bool), dirResolver func() map[int]string) *Watcher {
 	return &Watcher{
-		ports:    make(map[int]*portState),
-		interval: interval,
-		onChange: onChange,
-		quit:     make(chan struct{}),
+		ports:       make(map[int]*portState),
+		interval:    interval,
+		onChange:    onChange,
+		dirResolver: dirResolver,
+		quit:        make(chan struct{}),
 	}
 }
 
-func (w *Watcher) Watch(port int) {
+// Watch registers a port with the project directory expected to own it.
+// An empty dir means "no expectation" (listening-only liveness).
+func (w *Watcher) Watch(port int, dir string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.ports[port] = &portState{}
+	w.ports[port] = &portState{dir: dir}
 }
 
 func (w *Watcher) Unwatch(port int) {
@@ -50,6 +61,17 @@ func (w *Watcher) WatchedPorts() []int {
 		ports = append(ports, p)
 	}
 	return ports
+}
+
+// WatchedDir returns the project directory registered for a watched port,
+// and whether the port is watched.
+func (w *Watcher) WatchedDir(port int) (string, bool) {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if s, ok := w.ports[port]; ok {
+		return s.dir, true
+	}
+	return "", false
 }
 
 func (w *Watcher) IsAlive(port int) bool {
@@ -87,11 +109,21 @@ func (w *Watcher) Stop() {
 }
 
 func (w *Watcher) poll() {
+	var actualDirs map[int]string
+	if w.dirResolver != nil {
+		actualDirs = w.dirResolver()
+	}
+
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
 	for port, state := range w.ports {
 		alive := checkPort(port)
+		if alive && state.dir != "" && actualDirs != nil {
+			if actual, known := actualDirs[port]; known {
+				alive = scanner.DirMatches(actual, state.dir)
+			}
+		}
 		if alive != state.alive || !state.reported {
 			state.alive = alive
 			state.reported = true
