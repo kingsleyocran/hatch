@@ -20,3 +20,5 @@ func (s *Stub) UninstallDaemon() error                 { return fmt.Errorf("plat
 func (s *Stub) InstallCA(certPath string) error        { return fmt.Errorf("platform not supported") }
 func (s *Stub) IsCATrusted(certPath string) bool       { return false }
 func (s *Stub) CATrustFallbackCommand(string) string   { return "" }
+func (s *Stub) AddHostEntry(domain string) error       { return nil }
+func (s *Stub) RemoveHostEntry(domain string) error    { return nil }
