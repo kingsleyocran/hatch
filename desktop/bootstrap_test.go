@@ -1,6 +1,12 @@
 package main
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestPlatformAssetName(t *testing.T) {
 	cases := []struct {
@@ -43,5 +49,69 @@ func TestPickAssetURL(t *testing.T) {
 	}
 	if url, ok := pickAssetURL(assets, "hatch-windows-amd64.exe"); ok || url != "" {
 		t.Errorf("pickAssetURL no-match = (%q,%v), want (\"\",false)", url, ok)
+	}
+}
+
+func TestDownloadToWritesExecutable(t *testing.T) {
+	body := []byte("#!/bin/sh\necho hatch\n")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(body)
+	}))
+	defer srv.Close()
+
+	dest := filepath.Join(t.TempDir(), "hatch")
+	if err := downloadTo(srv.URL, dest); err != nil {
+		t.Fatalf("downloadTo error: %v", err)
+	}
+
+	got, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("read dest: %v", err)
+	}
+	if string(got) != string(body) {
+		t.Errorf("content = %q, want %q", got, body)
+	}
+	info, err := os.Stat(dest)
+	if err != nil {
+		t.Fatalf("stat: %v", err)
+	}
+	if info.Mode()&0o111 == 0 {
+		t.Errorf("mode = %v, want executable bit set", info.Mode())
+	}
+}
+
+func TestDownloadToFollowsRedirect(t *testing.T) {
+	body := []byte("binary-bytes")
+	final := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(body)
+	}))
+	defer final.Close()
+	redir := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, final.URL, http.StatusFound)
+	}))
+	defer redir.Close()
+
+	dest := filepath.Join(t.TempDir(), "hatch")
+	if err := downloadTo(redir.URL, dest); err != nil {
+		t.Fatalf("downloadTo error: %v", err)
+	}
+	got, _ := os.ReadFile(dest)
+	if string(got) != string(body) {
+		t.Errorf("content = %q, want %q (redirect not followed)", got, body)
+	}
+}
+
+func TestDownloadToLeavesNoFileOnError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "boom", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	dest := filepath.Join(t.TempDir(), "hatch")
+	if err := downloadTo(srv.URL, dest); err == nil {
+		t.Fatal("downloadTo error = nil, want error on 500")
+	}
+	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+		t.Errorf("dest exists after failed download, want absent")
 	}
 }
