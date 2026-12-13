@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	osuser "os/user"
 	"path/filepath"
 )
 
@@ -123,27 +124,109 @@ func (l *Linux) UninstallDaemon() error {
 }
 
 func (l *Linux) InstallCA(certPath string) error {
-	destDir := "/usr/local/share/ca-certificates"
-	if err := os.MkdirAll(destDir, 0755); err != nil {
-		return err
-	}
 	data, err := os.ReadFile(certPath)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(destDir, "hatch-ca.crt"), data, 0644); err != nil {
-		return err
+
+	installed := false
+	// Debian/Ubuntu system trust store.
+	if _, err := exec.LookPath("update-ca-certificates"); err == nil {
+		dir := "/usr/local/share/ca-certificates"
+		if os.MkdirAll(dir, 0755) == nil && os.WriteFile(filepath.Join(dir, "hatch-ca.crt"), data, 0644) == nil {
+			if out, err := exec.Command("update-ca-certificates").CombinedOutput(); err == nil {
+				installed = true
+			} else {
+				fmt.Fprintf(os.Stderr, "warning: update-ca-certificates: %s\n", string(out))
+			}
+		}
 	}
-	cmd := exec.Command("update-ca-certificates")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("update-ca-certificates: %s: %w", string(out), err)
+	// Fedora/RHEL/Arch system trust store.
+	if _, err := exec.LookPath("update-ca-trust"); err == nil {
+		dir := "/etc/pki/ca-trust/source/anchors"
+		if os.MkdirAll(dir, 0755) == nil && os.WriteFile(filepath.Join(dir, "hatch-ca.crt"), data, 0644) == nil {
+			if err := exec.Command("update-ca-trust").Run(); err == nil {
+				installed = true
+			}
+		}
+	}
+
+	// Browsers use their own NSS cert DBs, not the system store. Install there
+	// too, best-effort, running certutil as the invoking (unprivileged) user so
+	// the per-user DB files keep their ownership.
+	installCAIntoNSS(certPath)
+
+	if !installed {
+		return fmt.Errorf("no supported system trust store found (need update-ca-certificates or update-ca-trust)")
 	}
 	return nil
 }
 
+// installCAIntoNSS adds the CA to the current user's Chrome/Chromium and
+// Firefox NSS databases, if they exist. Best-effort: missing certutil or no
+// browser DB is silently skipped.
+func installCAIntoNSS(certPath string) {
+	user, home := unprivilegedUser(certPath)
+	if user == "" || home == "" {
+		return
+	}
+
+	var dirs []string
+	if d := filepath.Join(home, ".pki", "nssdb"); hasFile(filepath.Join(d, "cert9.db")) {
+		dirs = append(dirs, d)
+	}
+	for _, base := range []string{
+		filepath.Join(home, ".mozilla", "firefox"),
+		filepath.Join(home, "snap", "firefox", "common", ".mozilla", "firefox"),
+	} {
+		entries, _ := os.ReadDir(base)
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			d := filepath.Join(base, e.Name())
+			if hasFile(filepath.Join(d, "cert9.db")) {
+				dirs = append(dirs, d)
+			}
+		}
+	}
+
+	for _, d := range dirs {
+		runAsUser(user, "certutil", nssDeleteArgs(d)...)
+		runAsUser(user, "certutil", nssAddArgs(d, certPath)...)
+	}
+}
+
+func unprivilegedUser(certPath string) (name, home string) {
+	if u := os.Getenv("SUDO_USER"); u != "" {
+		if uu, err := osuser.Lookup(u); err == nil {
+			return uu.Username, uu.HomeDir
+		}
+		return u, userHomeFromCertPath(certPath)
+	}
+	if uid := os.Getenv("PKEXEC_UID"); uid != "" {
+		if uu, err := osuser.LookupId(uid); err == nil {
+			return uu.Username, uu.HomeDir
+		}
+	}
+	return "", ""
+}
+
+func runAsUser(user, name string, args ...string) {
+	full := append([]string{"-u", user, name}, args...)
+	exec.Command("sudo", full...).Run()
+}
+
+func hasFile(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
 func (l *Linux) IsCATrusted(certPath string) bool { return true }
 
-func (l *Linux) CATrustFallbackCommand(certPath string) string { return "" }
+func (l *Linux) CATrustFallbackCommand(certPath string) string {
+	return fmt.Sprintf(`certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n %q -i %s`, caNSSNickname, certPath)
+}
 
 // AddHostEntry/RemoveHostEntry are no-ops on Linux: resolution is handled by the
 // systemd-resolved drop-in for the TLD.
