@@ -48,6 +48,11 @@ func (m *Manager) AddRouteHTTPS(domain string, port int, https bool) {
 	target, _ := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", port))
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
+			// Forward X-Forwarded-For/Host/Proto. The Proto in particular lets
+			// the upstream know the original request was HTTPS (TLS is
+			// terminated here), so it can issue Secure + SameSite=None cookies.
+			// Without it, cross-site refresh cookies are dropped -> logouts.
+			pr.SetXForwarded()
 			pr.SetURL(target)
 			pr.Out.Host = target.Host
 		},
