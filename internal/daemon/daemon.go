@@ -255,11 +255,15 @@ func (d *Daemon) handleRequest(req Request) Response {
 		}
 		d.resolver.RemoveDomain(req.Domain)
 		d.proxy.RemoveRoute(req.Domain)
-		d.watcher.Unwatch(p.Port)
 		if err := d.store.Remove(req.Domain); err != nil {
 			return Response{OK: false, Message: err.Error()}
 		}
 		d.store.Save()
+		// Only stop watching the port once no remaining domain maps to it, so
+		// removing one of several domains sharing a port keeps it watched.
+		if len(d.store.FindByPort(p.Port)) == 0 {
+			d.watcher.Unwatch(p.Port)
+		}
 		d.applyRoutes()
 		return Response{OK: true, Message: fmt.Sprintf("removed %s", req.Domain)}
 

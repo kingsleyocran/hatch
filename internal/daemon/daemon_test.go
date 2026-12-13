@@ -122,3 +122,36 @@ func TestDaemonHandleUnknownAction(t *testing.T) {
 		t.Error("handleRequest with unknown action should return OK=false")
 	}
 }
+
+func TestDaemonRemoveKeepsSharedPortWatched(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.DNSPort = 0
+	cfg.DaemonPort = 0
+	store, err := project.Load(filepath.Join(dir, "projects.yaml"))
+	if err != nil {
+		t.Fatalf("load store: %v", err)
+	}
+	d := NewDaemon(cfg, store, filepath.Join(dir, "hatch.sock"))
+
+	d.handleRequest(Request{Action: ActionAdd, Domain: "a.test", Port: 7777, Dir: "/p/a"})
+	d.handleRequest(Request{Action: ActionAdd, Domain: "b.test", Port: 7777, Dir: "/p/b"})
+
+	d.handleRequest(Request{Action: ActionRemove, Domain: "a.test"})
+	watched := func(port int) bool {
+		for _, p := range d.watcher.WatchedPorts() {
+			if p == port {
+				return true
+			}
+		}
+		return false
+	}
+	if !watched(7777) {
+		t.Error("port 7777 unwatched after removing one of two domains sharing it")
+	}
+
+	d.handleRequest(Request{Action: ActionRemove, Domain: "b.test"})
+	if watched(7777) {
+		t.Error("port 7777 still watched after its last domain was removed")
+	}
+}
