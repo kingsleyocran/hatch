@@ -78,9 +78,24 @@
         "command": "hatch.mapPort",
         "title": "Hatch: Map Port to Domain",
         "icon": "$(add)"
+      },
+      {
+        "command": "hatch.toggleDomain",
+        "title": "Hatch: Set Routing Mode",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "hatch.setDomainState",
+        "title": "Hatch: Set Domain State"
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "hatch.setDomainState",
+          "when": "false"
+        }
+      ],
       "view/title": [
         {
           "command": "hatch.addDomain",
@@ -101,6 +116,11 @@
       "view/item/context": [
         {
           "command": "hatch.openDomain",
+          "when": "view == hatchDomains && viewItem == domain",
+          "group": "inline"
+        },
+        {
+          "command": "hatch.toggleDomain",
           "when": "view == hatchDomains && viewItem == domain",
           "group": "inline"
         },

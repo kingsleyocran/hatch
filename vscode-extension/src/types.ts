@@ -4,6 +4,7 @@ export interface HatchRequest {
   port?: number;
   dir?: string;
   https?: boolean;
+  state?: string;
 }
 
 export interface ProjectStatus {
@@ -12,6 +13,8 @@ export interface ProjectStatus {
   dir: string;
   alive: boolean;
   https: boolean;
+  state: string;
+  active: boolean;
 }
 
 export interface DaemonStatus {
@@ -35,4 +38,5 @@ export const Actions = {
   List: 'list',
   Stop: 'stop',
   Status: 'status',
+  SetState: 'set-state',
 } as const;

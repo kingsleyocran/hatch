@@ -91,6 +91,51 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
 
+    vscode.commands.registerCommand('hatch.setDomainState', async (domain: string, state: string) => {
+      if (!domain || !state) { return; }
+      try {
+        await client.setState(domain, state);
+        sidebarProvider.refresh();
+        statusBar.update();
+      } catch (err) {
+        vscode.window.showErrorMessage(`Failed: ${err}`);
+      }
+    }),
+
+    vscode.commands.registerCommand('hatch.toggleDomain', async (item) => {
+      let domain: string | undefined = item?.project?.domain;
+      if (!domain) {
+        try {
+          const projects = await client.list();
+          const pick = await vscode.window.showQuickPick(
+            projects.map((p) => p.domain),
+            { placeHolder: 'Select a domain to set its routing mode' },
+          );
+          domain = pick;
+        } catch {}
+      }
+      if (!domain) { return; }
+
+      const choice = await vscode.window.showQuickPick(
+        [
+          { label: 'auto', description: 'Follow the running project folder (default)' },
+          { label: 'on', description: 'Force live — forces same-port siblings off' },
+          { label: 'off', description: 'Never route this domain' },
+        ],
+        { placeHolder: `Routing mode for ${domain}` },
+      );
+      if (!choice) { return; }
+
+      try {
+        await client.setState(domain, choice.label);
+        vscode.window.showInformationMessage(`${domain} → ${choice.label}`);
+        sidebarProvider.refresh();
+        statusBar.update();
+      } catch (err) {
+        vscode.window.showErrorMessage(`Failed: ${err}`);
+      }
+    }),
+
     vscode.commands.registerCommand('hatch.openDomain', async (item) => {
       let domain: string | undefined;
 
