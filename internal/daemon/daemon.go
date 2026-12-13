@@ -9,6 +9,7 @@ import (
 
 	"github.com/kingsleyocran/hatch/internal/config"
 	hdns "github.com/kingsleyocran/hatch/internal/dns"
+	"github.com/kingsleyocran/hatch/internal/platform"
 	"github.com/kingsleyocran/hatch/internal/project"
 	"github.com/kingsleyocran/hatch/internal/proxy"
 	"github.com/kingsleyocran/hatch/internal/scanner"
@@ -25,6 +26,7 @@ type Daemon struct {
 	resolver    *hdns.Resolver
 	proxy       *proxy.Manager
 	watcher     *watcher.Watcher
+	plat        platform.Platform
 	dirResolver func() map[int]string
 	server      *Server
 
@@ -42,6 +44,7 @@ func NewDaemon(cfg *config.Config, store *project.Store, sockPath string) *Daemo
 		certsDir: cfg.CertsDir(),
 		resolver: hdns.New(),
 		proxy:    proxy.New(),
+		plat:     platform.Current(),
 	}
 
 	// dirResolver maps each listening port to the working directory of the
@@ -229,6 +232,9 @@ func (d *Daemon) handleRequest(req Request) Response {
 			return Response{OK: false, Message: err.Error()}
 		}
 		d.resolver.AddDomain(req.Domain)
+		if err := d.plat.AddHostEntry(req.Domain); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: add host entry for %s: %v\n", req.Domain, err)
+		}
 		d.watcher.Watch(req.Port)
 
 		if req.HTTPS && htls.CAExists(config.Dir()) {
@@ -254,6 +260,9 @@ func (d *Daemon) handleRequest(req Request) Response {
 			return Response{OK: false, Message: err.Error()}
 		}
 		d.resolver.RemoveDomain(req.Domain)
+		if err := d.plat.RemoveHostEntry(req.Domain); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: remove host entry for %s: %v\n", req.Domain, err)
+		}
 		d.proxy.RemoveRoute(req.Domain)
 		if err := d.store.Remove(req.Domain); err != nil {
 			return Response{OK: false, Message: err.Error()}

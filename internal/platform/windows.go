@@ -90,6 +90,30 @@ func (w *Windows) IsCATrusted(certPath string) bool { return true }
 
 func (w *Windows) CATrustFallbackCommand(certPath string) string { return "" }
 
+func (w *Windows) AddHostEntry(domain string) error {
+	return updateHostsFile(func(c string) string { return hostsWithEntry(c, domain) })
+}
+
+func (w *Windows) RemoveHostEntry(domain string) error {
+	return updateHostsFile(func(c string) string { return hostsWithoutEntry(c, domain) })
+}
+
+func updateHostsFile(transform func(string) string) error {
+	path := hostsFilePath()
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("read hosts file: %w", err)
+	}
+	out := transform(string(data))
+	if out == string(data) {
+		return nil
+	}
+	if err := os.WriteFile(path, []byte(out), 0644); err != nil {
+		return fmt.Errorf("write hosts file: %w", err)
+	}
+	return nil
+}
+
 func hostsFilePath() string {
 	return filepath.Join(os.Getenv("SYSTEMROOT"), "System32", "drivers", "etc", "hosts")
 }
