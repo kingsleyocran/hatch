@@ -63,6 +63,17 @@ func (w *Watcher) WatchedPorts() []int {
 	return ports
 }
 
+// WatchedDir returns the project directory registered for a watched port,
+// and whether the port is watched.
+func (w *Watcher) WatchedDir(port int) (string, bool) {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if s, ok := w.ports[port]; ok {
+		return s.dir, true
+	}
+	return "", false
+}
+
 func (w *Watcher) IsAlive(port int) bool {
 	w.mu.RLock()
 	defer w.mu.RUnlock()

@@ -96,6 +96,10 @@ func TestDaemonAddWiresWatchAndResolver(t *testing.T) {
 		t.Errorf("port 54321 not watched after add: %v", d.watcher.WatchedPorts())
 	}
 
+	if dir, ok := d.watcher.WatchedDir(54321); !ok || dir != "/p/a" {
+		t.Errorf("WatchedDir(54321) = (%q, %v), want (%q, true) — project dir not threaded into watcher", dir, ok, "/p/a")
+	}
+
 	if d.dirResolver == nil {
 		t.Fatal("daemon dirResolver is nil — liveness cannot be directory-aware")
 	}
