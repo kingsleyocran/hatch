@@ -31,18 +31,18 @@ var lsCmd = &cobra.Command{
 		}
 
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(w, "DOMAIN\tPORT\tSTATUS\tHTTPS")
+		fmt.Fprintln(w, "DOMAIN\tPORT\tMODE\tSTATUS\tHTTPS")
 
 		for _, p := range projects {
-			status := "○ stopped"
-			if p.Alive {
-				status = "● active"
+			status := "○ idle"
+			if p.Active {
+				status = "● live"
 			}
 			https := ""
 			if p.HTTPS {
 				https = "✓"
 			}
-			fmt.Fprintf(w, "%s\t%d\t%s\t%s\n", p.Domain, p.Port, status, https)
+			fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\n", p.Domain, p.Port, p.State, status, https)
 		}
 
 		w.Flush()
