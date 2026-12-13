@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
-import { GetDomains, GetStatus, AddDomain, RemoveDomain, GetConfig, SetConfig, IsDaemonRunning, StartDaemon, StopDaemon, ScanPorts, CheckEnvironment, InstallCLI, RunSetup } from '../wailsjs/go/main/App';
+import { GetDomains, GetStatus, AddDomain, RemoveDomain, GetConfig, SetConfig, IsDaemonRunning, StartDaemon, StopDaemon, ScanPorts, CheckEnvironment, InstallCLI, RunSetup, SetDomainState } from '../wailsjs/go/main/App';
 import { BrowserOpenURL } from '../wailsjs/runtime/runtime';
 import logoSvg from './assets/logo.svg';
 import './App.css';
 
-type Domain = { domain: string; port: number; dir: string; alive: boolean; https: boolean };
+type Domain = { domain: string; port: number; dir: string; alive: boolean; https: boolean; state: string; active: boolean };
 type Status = { running: boolean; uptime: string; domain_count: number; active_count: number };
 type Config = { default_tld: string; auto_https: boolean; daemon_port: number; https_port: number; dns_port: number };
 type PortInfo = { port: number; name: string; process: string; type: string; dir: string };
@@ -112,6 +112,11 @@ function App() {
     refresh();
   };
 
+  const handleSetState = async (domain: string, state: string) => {
+    await SetDomainState(domain, state);
+    refresh();
+  };
+
   if (envReady === null) {
     return (
       <div className="app">
@@ -152,6 +157,7 @@ function App() {
             config={config}
             daemonRunning={daemonRunning}
             onRemove={handleRemove}
+            onSetState={handleSetState}
             onRefresh={refresh}
             onShowAdd={() => { setPrefillPort(null); setShowAddModal(true); }}
             onShowAddPort={(port: number) => { setPrefillPort(port); setShowAddModal(true); }}
@@ -198,9 +204,9 @@ function App() {
   );
 }
 
-function DomainsView({ domains, ports, config, daemonRunning, onRemove, onRefresh, onShowAdd, onShowAddPort, onStartDaemon }: {
+function DomainsView({ domains, ports, config, daemonRunning, onRemove, onSetState, onRefresh, onShowAdd, onShowAddPort, onStartDaemon }: {
   domains: Domain[]; ports: PortInfo[]; config: Config | null; daemonRunning: boolean;
-  onRemove: (d: string) => void; onRefresh: () => void; onShowAdd: () => void; onShowAddPort: (port: number) => void; onStartDaemon: () => void;
+  onRemove: (d: string) => void; onSetState: (d: string, state: string) => void; onRefresh: () => void; onShowAdd: () => void; onShowAddPort: (port: number) => void; onStartDaemon: () => void;
 }) {
   const [tab, setTab] = useState<'mapped' | 'ports'>('mapped');
 
@@ -237,7 +243,7 @@ function DomainsView({ domains, ports, config, daemonRunning, onRemove, onRefres
               <div className="card" key={d.domain}>
                 <div className="card-col">
                   <div className="card-row">
-                    <span className={`dot ${d.alive ? 'dot-green' : 'dot-red'}`} />
+                    <span className={`dot ${d.active ? 'dot-green' : 'dot-red'}`} />
                     <div className="card-info">
                       <span className="card-title">{d.domain}</span>
                       <span className="card-sub">{d.https ? 'https' : 'http'}://{d.domain} → localhost:{d.port}</span>
@@ -248,8 +254,17 @@ function DomainsView({ domains, ports, config, daemonRunning, onRemove, onRefres
                     </div>
                   </div>
                   <div className="card-badges">
-                    <span className={`status-label ${d.alive ? 'sl-active' : 'sl-stopped'}`}>{d.alive ? 'Active' : 'Stopped'}</span>
+                    <span className={`status-label ${d.active ? 'sl-active' : 'sl-stopped'}`}>{d.active ? 'Live' : 'Idle'}</span>
                     {d.https && <span className="https-badge">HTTPS</span>}
+                    <div className="mode-toggle" title="Routing: Auto follows the running folder; On forces live; Off never routes">
+                      {(['auto', 'on', 'off'] as const).map(m => (
+                        <button
+                          key={m}
+                          className={`mode-btn ${(d.state || 'auto') === m ? 'active' : ''}`}
+                          onClick={() => onSetState(d.domain, m)}
+                        >{m}</button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
